@@ -8,39 +8,46 @@ export const useAuthStore = create((set, get) => ({
   isLoading: true,
   rememberMe: true,
 
-  // Set initial state from AsyncStorage
+  // Set initial state from AsyncStorage in one batched read
   initAuth: async () => {
     set({ isLoading: true });
     try {
-      const storedToken = await AsyncStorage.getItem('token');
-      const storedUser = await AsyncStorage.getItem('user');
-      const storedRemember = await AsyncStorage.getItem('rememberMe');
+      const entries = await AsyncStorage.multiGet(['token', 'user', 'rememberMe']);
+      const map = Object.fromEntries(entries);
+      const storedToken = map.token;
+      const storedUser = map.user;
+      const storedRemember = map.rememberMe;
 
       const remember = storedRemember !== 'false';
       set({ rememberMe: remember });
 
-      if (storedToken && storedUser && storedToken !== 'undefined' && storedUser !== 'undefined' && remember) {
+      if (storedToken && storedUser && storedToken !== 'undefined' && storedUser !== 'undefined' && storedToken !== 'null' && remember) {
         let token, user;
         try {
           token = storedToken.startsWith('"') ? JSON.parse(storedToken) : storedToken;
+          if (typeof token === 'string') {
+            token = token.replace(/^["']|["']$/g, '').trim();
+          }
           user = typeof storedUser === 'string' && storedUser.startsWith('{') ? JSON.parse(storedUser) : storedUser;
-        } catch(e) {
+        } catch {
           token = storedToken;
           user = null;
         }
-        
-        if (token) {
+
+        if (token && user) {
           set({ token, user, isAuthenticated: true, isLoading: false });
 
-          // Verify token with backend to refresh user info in background
+          // Verify token with backend to refresh user info in background (don't block initial render)
           const api = require('../services/api').default;
           api.get('/auth/verify-session').then(async (response) => {
-            const freshUser = response.data.user;
-            await AsyncStorage.setItem('user', JSON.stringify(freshUser));
-            set({ user: freshUser });
+            const freshUser = response.data?.user;
+            if (freshUser) {
+              await AsyncStorage.setItem('user', JSON.stringify(freshUser));
+              set({ user: freshUser });
+            }
           }).catch((apiError) => {
-            console.log('Session validation failed. User may be offline or token expired.', apiError.message);
             if (apiError.response && (apiError.response.status === 401 || apiError.response.status === 403)) {
+              console.warn('[initAuth] Session verification failed, logging out:', apiError.response.data);
               get().logout();
             }
           });
@@ -48,11 +55,11 @@ export const useAuthStore = create((set, get) => ({
           set({ token: null, user: null, isAuthenticated: false, isLoading: false });
         }
       } else {
-        // No valid session
-        set({ token: null, user: null, isAuthenticated: false });
+        set({ token: null, user: null, isAuthenticated: false, isLoading: false });
       }
     } catch (error) {
       console.error('Error initializing auth store:', error);
+      set({ token: null, user: null, isAuthenticated: false, isLoading: false });
     } finally {
       set({ isLoading: false });
     }
@@ -60,14 +67,16 @@ export const useAuthStore = create((set, get) => ({
 
   login: async (token, user, rememberMe) => {
     try {
-      set({ token, user, isAuthenticated: true, rememberMe });
+      const cleanToken = typeof token === 'string' ? token.replace(/^["']|["']$/g, '').trim() : token;
+      set({ token: cleanToken, user, isAuthenticated: true, rememberMe });
       if (rememberMe) {
-        await AsyncStorage.setItem('token', JSON.stringify(token));
-        await AsyncStorage.setItem('user', JSON.stringify(user));
-        await AsyncStorage.setItem('rememberMe', 'true');
+        await AsyncStorage.multiSet([
+          ['token', cleanToken],
+          ['user', JSON.stringify(user)],
+          ['rememberMe', 'true']
+        ]);
       } else {
-        await AsyncStorage.removeItem('token');
-        await AsyncStorage.removeItem('user');
+        await AsyncStorage.multiRemove(['token', 'user']);
         await AsyncStorage.setItem('rememberMe', 'false');
       }
     } catch (error) {
@@ -78,8 +87,7 @@ export const useAuthStore = create((set, get) => ({
   logout: async () => {
     try {
       set({ token: null, user: null, isAuthenticated: false });
-      await AsyncStorage.removeItem('token');
-      await AsyncStorage.removeItem('user');
+      await AsyncStorage.multiRemove(['token', 'user']);
     } catch (error) {
       console.error('Error logging out:', error);
     }

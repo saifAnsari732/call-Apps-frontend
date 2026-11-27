@@ -1,15 +1,23 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, Linking, Image } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, Linking } from 'react-native';
+import { Image } from 'expo-image';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../services/api';
-import { PhoneCall, Check, Clock, Bell, MessageCircle, ExternalLink, Calendar, AlertTriangle, ArrowRight, Tag } from 'lucide-react-native';
+import { PhoneCall, Check, Clock, RefreshCw, MessageCircle, ArrowRight, Tag } from 'lucide-react-native';
 import OfflineBanner from '../../components/OfflineBanner';
+import ScreenHeader from '../../components/ScreenHeader';
 import CallModal from '../../components/CallModal';
 import { useRouter } from 'expo-router';
+import { useThemeStore } from '../../store/themeStore';
+import { useAuthStore } from '../../store/authStore';
 
 export default function TelecallerFollowups() {
   const queryClient = useQueryClient();
   const router = useRouter();
+  const { theme } = useThemeStore();
+  const { token } = useAuthStore();
+  const isDark = theme === 'dark';
+
   const [activeTab, setActiveTab] = useState('today'); // 'today' | 'overdue' | 'tomorrow' | 'thisWeek'
   const [refreshing, setRefreshing] = useState(false);
 
@@ -19,13 +27,15 @@ export default function TelecallerFollowups() {
   const todayDate = new Date().toISOString().split('T')[0];
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['telecallerFollowupsList', todayDate],
+    enabled: !!token,
     queryFn: async () => {
       const response = await api.get('/followups', {
         params: { todayDate }
       });
       return response.data;
     },
-    staleTime: 60 * 1000
+    staleTime: 60 * 1000,
+    placeholderData: (prev) => prev
   });
 
   const completeMutation = useMutation({
@@ -43,6 +53,7 @@ export default function TelecallerFollowups() {
       queryClient.invalidateQueries({ queryKey: ['telecallerFollowupsList'] });
       queryClient.invalidateQueries({ queryKey: ['telecallerDashboardStats'] });
       queryClient.invalidateQueries({ queryKey: ['telecallerLeadsList'] });
+      queryClient.invalidateQueries({ queryKey: ['telecallerLeadsBase'] });
       Alert.alert('Success', 'Call outcome logged & follow-up updated!');
     }
   });
@@ -86,47 +97,37 @@ export default function TelecallerFollowups() {
     const webUrl = `https://wa.me/91${mobile}?text=${text}`;
 
     Linking.canOpenURL(nativeUrl)
-      .then((supported) => {
-        if (supported) {
-          return Linking.openURL(nativeUrl);
-        } else {
-          return Linking.openURL(webUrl);
-        }
-      })
-      .catch(() => {
-        Linking.openURL(webUrl).catch(() => {});
-      });
+      .then((supported) => Linking.openURL(supported ? nativeUrl : webUrl))
+      .catch(() => Linking.openURL(webUrl).catch(() => {}));
   };
 
   const tabOptions = [
-    { key: 'today', label: 'Today', count: data?.today?.length || 0, color: 'text-amber-700' },
-    { key: 'overdue', label: 'Overdue', count: data?.overdue?.length || 0, color: 'text-rose-600' },
-    { key: 'tomorrow', label: 'Tomorrow', count: data?.tomorrow?.length || 0, color: 'text-blue-600' },
-    { key: 'thisWeek', label: 'This Week', count: data?.thisWeek?.length || 0, color: 'text-slate-700' }
+    { key: 'today', label: 'Today', count: data?.today?.length || 0 },
+    { key: 'overdue', label: 'Overdue', count: data?.overdue?.length || 0 },
+    { key: 'tomorrow', label: 'Tomorrow', count: data?.tomorrow?.length || 0 },
+    { key: 'thisWeek', label: 'This Week', count: data?.thisWeek?.length || 0 }
   ];
 
   return (
-    <View className="flex-1 bg-[#F5F7FF]">
+    <View style={{ flex: 1 }} className={`flex-1 ${isDark ? 'bg-slate-800' : 'bg-[#F8FAFC]'}`}>
       <OfflineBanner />
 
-      {/* Top Header */}
-      <View className="bg-indigo-600 pt-14 pb-5 px-5 shadow-sm">
-        <View className="flex-row items-center justify-between">
-          <View>
-            <Text className="text-white text-xl font-bold tracking-tight">Follow-ups &amp; Callbacks</Text>
-            <Text className="text-amber-300 text-xs font-medium mt-0.5">
-              Scheduled tasks, reminders &amp; customer callback queue
-            </Text>
-          </View>
-          <TouchableOpacity onPress={onRefresh} className="p-2 bg-white/15 rounded-full">
-            <Bell size={18} color="#FDE047" />
+      <ScreenHeader
+        title="Follow-ups & Callbacks"
+        subtitle="Scheduled tasks & callback queue"
+        isDark={isDark}
+        rightActions={
+          <TouchableOpacity
+            onPress={onRefresh}
+            className={`w-10 h-10 rounded-xl border items-center justify-center ${
+              isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'
+            }`}
+          >
+            <RefreshCw size={17} color={isDark ? '#E2E8F0' : '#475569'} />
           </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* 4 Tabs Filter (Requirement 6: Today, tomorrow, this week, overdue) */}
-      <View className="px-4 py-3 bg-white border-b border-indigo-100 shadow-xs">
-        <View className="flex-row bg-indigo-50 rounded-xl p-1">
+        }
+      >
+        <View className={`flex-row rounded-xl p-1 mt-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}>
           {tabOptions.map((tab) => {
             const isActive = activeTab === tab.key;
             return (
@@ -134,40 +135,31 @@ export default function TelecallerFollowups() {
                 key={tab.key}
                 onPress={() => setActiveTab(tab.key)}
                 className={`flex-1 py-2 rounded-lg items-center justify-center ${
-                  isActive ? 'bg-indigo-600 shadow-xs' : 'bg-transparent'
+                  isActive ? 'bg-rose-400 shadow-xs' : 'bg-transparent'
                 }`}
               >
-                <Text
-                  className={`text-[11px] font-semibold ${
-                    isActive ? 'text-white' : 'text-indigo-900'
-                  }`}
-                >
+                <Text className={`text-[11px] font-semibold ${isActive ? 'text-white' : isDark ? 'text-slate-200' : 'text-slate-700'}`}>
                   {tab.label}
                 </Text>
-                <Text
-                  className={`text-[10px] font-bold ${
-                    isActive ? 'text-amber-300' : 'text-indigo-400'
-                  }`}
-                >
+                <Text className={`text-[10px] font-bold ${isActive ? 'text-white/90' : isDark ? 'text-slate-300' : 'text-slate-500'}`}>
                   {tab.count}
                 </Text>
               </TouchableOpacity>
             );
           })}
         </View>
-      </View>
+      </ScreenHeader>
 
-      {/* Follow-up Cards List */}
-      {isLoading ? (
+      {isLoading && !data ? (
         <View className="py-20 items-center justify-center">
-          <ActivityIndicator size="large" color="#4F46E5" />
-          <Text className="text-xs text-indigo-600 font-medium mt-3">Loading follow-ups...</Text>
+          <ActivityIndicator size="large" color="#FB7185" />
+          <Text className={`text-xs font-medium mt-3 ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>Loading follow-ups...</Text>
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={{ padding: 16, paddingBottom: 130 }}
+          contentContainerStyle={{ padding: 16, paddingBottom: 120 }}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4F46E5" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FB7185" />}
         >
           {list.map((item, index) => {
             const isOverdue = activeTab === 'overdue' || item.isOverdue;
@@ -177,83 +169,78 @@ export default function TelecallerFollowups() {
 
             return (
               <View
-                key={item.id || index}
-                className="bg-white rounded-2xl p-4 mb-3 border border-indigo-100 shadow-xs"
+                key={`followup-${item.id || item._id || leadId || 'item'}-${index}`}
+                className={`rounded-2xl p-4 mb-3 border shadow-xs ${isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200/90'}`}
               >
-                {/* Header Row */}
                 <TouchableOpacity
                   onPress={() => leadId && router.push(`/lead/${leadId}`)}
-                  className="flex-row justify-between items-start mb-2"
+                  className="flex-row justify-between items-start mb-2.5"
                 >
                   <View className="flex-row items-center flex-1 pr-2">
-                    <Image 
+                    <Image
                       source={require('../../../assets/images/avatar-customer.png')}
-                      style={{ width: 40, height: 40, borderRadius: 20, marginRight: 10, borderWidth: 1.5, borderColor: '#C7D2FE' }}
-                      resizeMode="cover"
+                      style={{ width: 40, height: 40, borderRadius: 20, marginRight: 10, borderWidth: 1.5, borderColor: isDark ? '#64748B' : '#E2E8F0' }}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
                     />
                     <View className="flex-1">
                       <View className="flex-row items-center flex-wrap gap-1.5">
-                        <Text className="text-base font-bold text-indigo-950">{leadName}</Text>
+                        <Text className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-800'}`}>{leadName}</Text>
                         {item.lead_code ? (
-                          <View className="bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
-                            <Text className="text-[10px] font-mono font-semibold text-indigo-700">{item.lead_code}</Text>
+                          <View className={`border px-1.5 py-0.5 rounded ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}>
+                            <Text className={`text-[10px] font-mono font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>{item.lead_code}</Text>
                           </View>
                         ) : null}
                         {isOverdue && (
                           <View className="bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
-                            <Text className="text-[9px] font-bold text-rose-600 uppercase">OVERDUE</Text>
+                            <Text className="text-[9px] font-bold text-slate-700 uppercase">OVERDUE</Text>
                           </View>
                         )}
                       </View>
-                      <Text className="text-xs text-indigo-600/80 font-medium mt-0.5">
+                      <Text className={`text-xs font-medium mt-0.5 ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
                         +91 {leadPhone} {item.lead_city ? `• ${item.lead_city}` : ''}
                       </Text>
                     </View>
                   </View>
 
                   <View className="items-end">
-                    <View className="bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 flex-row items-center">
-                      <Clock size={11} color="#D97706" />
-                      <Text className="text-amber-700 font-bold text-xs ml-1">{item.time}</Text>
+                    <View className={`px-2.5 py-1 rounded-lg border flex-row items-center ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}>
+                      <Clock size={11} color={isDark ? '#CBD5E1' : '#64748B'} />
+                      <Text className={`font-bold text-xs ml-1 ${isDark ? 'text-white' : 'text-slate-700'}`}>{item.time}</Text>
                     </View>
-                    <Text className="text-[10px] text-slate-400 font-medium mt-1">{item.date}</Text>
+                    <Text className={`text-[10px] font-medium mt-1 ${isDark ? 'text-slate-300' : 'text-slate-400'}`}>{item.date}</Text>
                   </View>
                 </TouchableOpacity>
 
-                {/* Reason & Priority Badges */}
-                <View className="flex-row items-center gap-1.5 mb-2.5">
-                  <View className="bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md flex-row items-center">
-                    <Tag size={10} color="#4F46E5" />
-                    <Text className="text-[10px] font-semibold text-indigo-700 ml-1">
+                <View className="flex-row flex-wrap items-center gap-1.5 mb-2.5">
+                  <View className={`border px-2 py-0.5 rounded-md flex-row items-center ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}>
+                    <Tag size={10} color={isDark ? '#CBD5E1' : '#64748B'} />
+                    <Text className={`text-[10px] font-semibold ml-1 ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
                       {item.reason || 'Callback'}
                     </Text>
                   </View>
                   {item.priority === 'High' && (
                     <View className="bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200">
-                      <Text className="text-[10px] font-semibold text-rose-700">High Priority</Text>
+                      <Text className="text-[10px] font-semibold text-slate-700">High Priority</Text>
                     </View>
                   )}
                   {item.lead_product ? (
-                    <View className="bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
-                      <Text className="text-[10px] font-semibold text-blue-700">{item.lead_product}</Text>
+                    <View className={`px-2 py-0.5 rounded-md border ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}>
+                      <Text className={`text-[10px] font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>{item.lead_product}</Text>
                     </View>
                   ) : null}
                 </View>
 
-                {/* Notes box */}
                 {item.notes ? (
-                  <View className="bg-indigo-50/40 rounded-xl p-2.5 mb-3 border border-indigo-100">
-                    <Text className="text-xs text-indigo-950 italic">
-                      "{item.notes}"
-                    </Text>
+                  <View className={`rounded-xl p-2.5 mb-3 border ${isDark ? 'bg-slate-800/60 border-slate-600' : 'bg-slate-50 border-slate-200'}`}>
+                    <Text className={`text-xs italic ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>"{item.notes}"</Text>
                   </View>
                 ) : null}
 
-                {/* Direct 1-Tap Action Row */}
-                <View className="flex-row items-center gap-2 pt-1 border-t border-indigo-50">
+                <View className={`flex-row items-center gap-2 pt-2.5 border-t ${isDark ? 'border-slate-600' : 'border-slate-100'}`}>
                   <TouchableOpacity
                     onPress={() => handleCall(item)}
-                    className="flex-1 bg-indigo-600 active:bg-indigo-700 py-2.5 rounded-xl flex-row items-center justify-center shadow-xs"
+                    className="flex-1 bg-rose-400 active:bg-rose-500 py-2.5 rounded-xl flex-row items-center justify-center shadow-xs shadow-rose-200/60"
                   >
                     <PhoneCall size={14} color="#ffffff" fill="#ffffff" />
                     <Text className="text-white text-xs font-semibold ml-1.5">Call &amp; Dispose</Text>
@@ -268,17 +255,16 @@ export default function TelecallerFollowups() {
 
                   <TouchableOpacity
                     onPress={() => completeMutation.mutate(item.id)}
-                    className="w-10 h-10 rounded-xl border border-emerald-300 bg-emerald-50 items-center justify-center"
-                    title="Mark Completed"
+                    className={`w-10 h-10 rounded-xl border items-center justify-center ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}
                   >
-                    <Check size={18} color="#059669" />
+                    <Check size={18} color={isDark ? '#E2E8F0' : '#475569'} />
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     onPress={() => leadId && router.push(`/lead/${leadId}`)}
-                    className="w-10 h-10 rounded-xl bg-indigo-50 items-center justify-center"
+                    className={`w-10 h-10 rounded-xl border items-center justify-center ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}
                   >
-                    <ArrowRight size={16} color="#4F46E5" />
+                    <ArrowRight size={16} color={isDark ? '#E2E8F0' : '#475569'} />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -287,21 +273,23 @@ export default function TelecallerFollowups() {
 
           {list.length === 0 && (
             <View className="py-16 items-center justify-center">
-              <Image 
+              <Image
                 source={require('../../../assets/images/all-caught-up.png')}
                 style={{ width: 140, height: 140, marginBottom: 14 }}
-                resizeMode="contain"
+                contentFit="contain"
+                cachePolicy="memory-disk"
               />
-              <Text className="text-indigo-950 font-bold text-base mt-2">
+              <Text className={`font-bold text-base mt-2 ${isDark ? 'text-white' : 'text-slate-800'}`}>
                 All Caught Up in {activeTab.toUpperCase()}!
               </Text>
-              <Text className="text-slate-500 text-xs mt-1 text-center">No pending callbacks or overdue tasks in this queue. Great job!</Text>
+              <Text className={`text-xs mt-1 text-center ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
+                No pending callbacks or overdue tasks in this queue.
+              </Text>
             </View>
           )}
         </ScrollView>
       )}
 
-      {/* Call Modal Instance */}
       {selectedLeadForCall && (
         <CallModal
           visible={callModalVisible}
@@ -310,6 +298,7 @@ export default function TelecallerFollowups() {
             setSelectedLeadForCall(null);
           }}
           lead={selectedLeadForCall}
+          isDark={isDark}
           onSubmit={async (payload) => {
             await disposeMutation.mutateAsync(payload);
           }}

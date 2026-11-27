@@ -1,26 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, Modal, TouchableOpacity, TextInput, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, TextInput, ScrollView, ActivityIndicator, Platform } from 'react-native';
 import { X, Calendar, Clock, PhoneCall, Tag, Check, CircleCheck, TriangleAlert } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SimpleCalendarModal from './SimpleCalendarModal';
 
 export const PRIMARY_STATUSES = [
-  { label: 'New', value: 'New', color: 'bg-slate-600', activeBorder: 'border-slate-600' },
-  { label: 'Contacted', value: 'Contacted', color: 'bg-sky-600', activeBorder: 'border-sky-600' },
-  { label: 'Interested', value: 'Interested', color: 'bg-emerald-600', activeBorder: 'border-emerald-600' },
-  { label: 'Follow-up Required', value: 'Follow-up Required', color: 'bg-amber-600', activeBorder: 'border-amber-600', triggersFollowup: true },
-  { label: 'Qualified', value: 'Qualified', color: 'bg-indigo-600', activeBorder: 'border-indigo-600' },
-  { label: 'Demo Scheduled', value: 'Demo Scheduled', color: 'bg-violet-600', activeBorder: 'border-violet-600', triggersFollowup: true },
-  { label: 'Demo/Meeting Scheduled', value: 'Demo/Meeting Scheduled', color: 'bg-violet-600', activeBorder: 'border-violet-600', triggersFollowup: true },
-  { label: 'Payment Pending', value: 'Payment Pending', color: 'bg-orange-600', activeBorder: 'border-orange-600' },
-  { label: 'Converted', value: 'Converted', color: 'bg-green-600', activeBorder: 'border-green-600' },
-  { label: 'Not Interested', value: 'Not Interested', color: 'bg-rose-600', activeBorder: 'border-rose-600' },
-  { label: 'Wrong Number', value: 'Wrong Number', color: 'bg-red-600', activeBorder: 'border-red-600' },
-  { label: 'Busy', value: 'Busy', color: 'bg-yellow-600', activeBorder: 'border-yellow-600' },
-  { label: 'Call Not Connected', value: 'Call Not Connected', color: 'bg-purple-600', activeBorder: 'border-purple-600' },
-  { label: 'No Response', value: 'No Response', color: 'bg-stone-600', activeBorder: 'border-stone-600' },
-  { label: 'Duplicate Lead', value: 'Duplicate Lead', color: 'bg-zinc-600', activeBorder: 'border-zinc-600' },
-  { label: 'Invalid Lead', value: 'Invalid Lead', color: 'bg-red-800', activeBorder: 'border-red-800' },
-  { label: 'Lost', value: 'Lost', color: 'bg-slate-700', activeBorder: 'border-slate-700' },
+  { label: 'New', value: 'New', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'FRESH' },
+  { label: 'Contacted', value: 'Contacted', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'ACTIVE' },
+  { label: 'Interested', value: 'Interested', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'ACTIVE' },
+  { label: 'Follow-up Required', value: 'Follow-up Required', color: 'bg-rose-400', activeBorder: 'border-rose-400', triggersFollowup: true, category: 'ACTIVE' },
+  { label: 'Qualified', value: 'Qualified', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'ACTIVE' },
+  { label: 'Demo Scheduled', value: 'Demo Scheduled', color: 'bg-rose-400', activeBorder: 'border-rose-400', triggersFollowup: true, category: 'ACTIVE' },
+  { label: 'Demo/Meeting Scheduled', value: 'Demo/Meeting Scheduled', color: 'bg-rose-400', activeBorder: 'border-rose-400', triggersFollowup: true, category: 'ACTIVE' },
+  { label: 'Payment Pending', value: 'Payment Pending', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'ACTIVE' },
+  { label: 'Converted', value: 'Converted', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'WON' },
+  { label: 'Not Interested', value: 'Not Interested', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'CLOSED' },
+  { label: 'Wrong Number', value: 'Wrong Number', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'UNREACHED' },
+  { label: 'Busy', value: 'Busy', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'UNREACHED' },
+  { label: 'Call Not Connected', value: 'Call Not Connected', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'UNREACHED' },
+  { label: 'No Response', value: 'No Response', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'UNREACHED' },
+  { label: 'Duplicate Lead', value: 'Duplicate Lead', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'CLOSED' },
+  { label: 'Invalid Lead', value: 'Invalid Lead', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'CLOSED' },
+  { label: 'Lost', value: 'Lost', color: 'bg-rose-400', activeBorder: 'border-rose-400', category: 'CLOSED' },
 ];
 
 export const CALL_DISPOSITIONS = [
@@ -33,14 +34,7 @@ export const CALL_DISPOSITIONS = [
   'Timing issue',
   'Family approval',
   'Already bought',
-  'Not eligible',
-  'Needs family approval',
-  'Already purchased elsewhere',
-  'Call connected',
-  'Call back requested',
-  'Number busy',
-  'Interested',
-  'Language issue'
+  'Not eligible'
 ];
 
 export const QUICK_REMARK_TAGS = [
@@ -64,6 +58,8 @@ const formatLocalDate = (d) => {
 };
 
 export default function CallModal({ visible, onClose, lead, onSubmit, isDark, initialDuration = 0 }) {
+  const insets = useSafeAreaInsets();
+  const bottomPad = Platform.OS === 'web' ? 16 : Math.max(insets.bottom, 16);
   const [status, setStatus] = useState('');
   const [disposition, setDisposition] = useState('');
   const [remarks, setRemarks] = useState('');
@@ -223,19 +219,26 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
       transparent={true}
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-end bg-indigo-950/50">
-        <View className={`rounded-t-3xl p-5 h-[90%] ${isDark ? 'bg-indigo-950 border-t border-indigo-800' : 'bg-white'}`}>
+      <View className="flex-1 justify-end bg-slate-800/45">
+        <View
+          style={{ paddingBottom: bottomPad }}
+          className={`rounded-t-3xl px-5 pt-5 h-[90%] ${isDark ? 'bg-slate-800 border-t border-slate-700' : 'bg-white'}`}
+        >
           {/* Header */}
-          <View className="flex-row justify-between items-center mb-3 pb-3 border-b border-slate-100">
+          <View className={`flex-row justify-between items-center mb-3 pb-3 border-b ${isDark ? 'border-slate-700' : 'border-slate-100'}`}>
             <View className="flex-1 pr-2">
-              <Text className={`text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-indigo-950'}`}>
-                Log Call Outcome & Disposition
+              <Text className={`text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-800'}`}>
+                Log Call Outcome &amp; Disposition
               </Text>
-              <Text className={`text-xs mt-0.5 font-bold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+              <Text className={`text-xs mt-0.5 font-semibold ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
                 {lead?.name} {lead?.lead_id ? `(#${lead.lead_id})` : ''} • +91 {lead?.mobile}
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} className={`p-2 rounded-full ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}>
+            <TouchableOpacity
+              onPress={onClose}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              className={`p-2 rounded-full ${isDark ? 'bg-slate-700' : 'bg-slate-100'}`}
+            >
               <X size={18} color={isDark ? '#E2E8F0' : '#475569'} />
             </TouchableOpacity>
           </View>
@@ -243,8 +246,8 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
           <ScrollView showsVerticalScrollIndicator={false} className="flex-1">
             {errorMsg ? (
               <View className="bg-red-50 border border-red-200 p-3.5 rounded-2xl mb-4 flex-row items-center">
-                <TriangleAlert size={18} color="#DC2626" />
-                <Text className="text-red-700 text-xs font-bold flex-1 ml-2.5">{errorMsg}</Text>
+                <TriangleAlert size={18} color="#64748B" />
+                <Text className="text-slate-700 text-xs font-bold flex-1 ml-2.5">{errorMsg}</Text>
               </View>
             ) : null}
 
@@ -252,14 +255,14 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
             <View className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 mb-4 flex-row items-center justify-between">
               <View className="flex-row items-center">
                 <PhoneCall size={16} color="#475569" />
-                <Text className="text-xs font-semibold text-indigo-950 ml-2">Call Duration (Sec)</Text>
+                <Text className="text-xs font-semibold text-slate-800 ml-2">Call Duration (Sec)</Text>
               </View>
               <View className="flex-row items-center gap-1.5">
                 {[0, 30, 60, 120].map((sec) => (
                   <TouchableOpacity
                     key={sec}
                     onPress={() => setDurationSec(String(sec))}
-                    className={`px-2.5 py-1 rounded-lg border ${Number(durationSec) === sec ? 'bg-[#4F46E5] border-[#4F46E5]' : 'bg-white border-slate-200'}`}
+                    className={`px-2.5 py-1 rounded-lg border ${Number(durationSec) === sec ? 'bg-rose-400 border-rose-400' : 'bg-white border-slate-200'}`}
                   >
                     <Text className={`text-[11px] font-semibold ${Number(durationSec) === sec ? 'text-white' : 'text-slate-700'}`}>
                       {sec === 0 ? '0s' : sec < 60 ? `${sec}s` : `${sec / 60}m`}
@@ -270,7 +273,7 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                   value={durationSec}
                   onChangeText={setDurationSec}
                   keyboardType="numeric"
-                  className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-950 w-14 text-center"
+                  className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-semibold text-slate-800 w-14 text-center"
                 />
               </View>
             </View>
@@ -331,7 +334,7 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                       onPress={() => handleDispositionSelect(disp)}
                       className={`px-3 py-2 rounded-xl border ${
                         isSelected 
-                          ? 'bg-indigo-600 border-indigo-600' 
+                          ? 'bg-rose-400 border-rose-400' 
                           : 'border-slate-200 bg-white'
                       }`}
                     >
@@ -372,7 +375,7 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                 onChangeText={setRemarks}
                 placeholder="Enter client discussion summary (e.g. Rate high, requested bulk rate on WhatsApp)..."
                 placeholderTextColor="#94A3B8"
-                className={`border rounded-2xl p-3.5 text-[13px] h-20 text-indigo-950 bg-slate-50 ${
+                className={`border rounded-2xl p-3.5 text-[13px] h-20 text-slate-800 bg-slate-50 ${
                   !remarks.trim() && errorMsg ? 'border-red-400 bg-red-50/30' : 'border-slate-200'
                 }`}
                 textAlignVertical="top"
@@ -383,7 +386,7 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
             <View className="mb-4 p-4 rounded-2xl border border-slate-200 bg-slate-50">
               <View className="flex-row justify-between items-center mb-3">
                 <View className="flex-row items-center">
-                  <Calendar size={16} color="#D97706" />
+                  <Calendar size={16} color="#64748B" />
                   <Text className="text-[12px] font-bold text-slate-800 ml-2 uppercase tracking-wider">
                     Schedule Next Follow-up
                   </Text>
@@ -391,7 +394,7 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                 <TouchableOpacity
                   onPress={() => setScheduleFollowup(!scheduleFollowup)}
                   className={`px-3 py-1 rounded-full border ${
-                    scheduleFollowup ? 'bg-amber-500 border-amber-500' : 'bg-white border-slate-300'
+                    scheduleFollowup ? 'bg-rose-400 border-rose-400' : 'bg-white border-slate-300'
                   }`}
                 >
                   <Text className={`text-[11px] font-bold ${scheduleFollowup ? 'text-white' : 'text-slate-600'}`}>
@@ -422,9 +425,9 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                     ))}
                     <TouchableOpacity
                       onPress={() => setCalendarVisible(true)}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-100"
+                      className="px-2.5 py-1.5 rounded-lg border border-rose-400 bg-rose-400"
                     >
-                      <Text className="text-[11px] font-semibold text-slate-800">Pick Date</Text>
+                      <Text className="text-[11px] font-semibold text-white">Pick Date</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -448,7 +451,7 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                       <TouchableOpacity
                         key={slot}
                         onPress={() => setSpecificTime(slot)}
-                        className={`px-2.5 py-1.5 rounded-lg border ${followupTime === slot ? 'bg-amber-500 border-amber-500' : 'bg-white border-slate-200'}`}
+                        className={`px-2.5 py-1.5 rounded-lg border ${followupTime === slot ? 'bg-rose-400 border-rose-400' : 'bg-white border-slate-200'}`}
                       >
                         <Text className={`text-[11px] font-bold ${followupTime === slot ? 'text-white' : 'text-slate-700'}`}>
                           {slot === '11:00' ? '11:00 AM' : slot === '14:30' ? '02:30 PM' : '05:30 PM'}
@@ -458,8 +461,8 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                   </View>
 
                   {/* Date and Time Inputs */}
-                  <View className="flex-row justify-between">
-                    <View className="w-[48%]">
+                  <View className="flex-row gap-2.5">
+                    <View style={{ flex: 1 }}>
                       <Text className="text-[10px] font-bold uppercase mb-1 text-slate-500">Date (YYYY-MM-DD)</Text>
                       <View className="flex-row items-center border rounded-xl px-2.5 py-2 border-slate-200 bg-white">
                         <Calendar size={14} color="#64748B" />
@@ -472,7 +475,7 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                         />
                       </View>
                     </View>
-                    <View className="w-[48%]">
+                    <View style={{ flex: 1 }}>
                       <Text className="text-[10px] font-bold uppercase mb-1 text-slate-500">Time (HH:MM)</Text>
                       <View className="flex-row items-center border rounded-xl px-2.5 py-2 border-slate-200 bg-white">
                         <Clock size={14} color="#64748B" />
@@ -497,7 +500,7 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                           onPress={() => setFollowupPriority(p)}
                           className={`px-2.5 py-1 rounded-lg border ${
                             followupPriority === p 
-                              ? p === 'High' ? 'bg-red-600 border-red-600' : 'bg-indigo-600 border-indigo-600'
+                              ? 'bg-rose-400 border-rose-400'
                               : 'bg-white border-slate-200'
                           }`}
                         >
@@ -530,7 +533,7 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                           setSelectedTags([...selectedTags, presetTag]);
                         }
                       }}
-                      className={`px-2.5 py-1 rounded-full border ${isSelected ? 'bg-rose-600 border-rose-600' : 'bg-slate-100 border-slate-200'} flex-row items-center`}
+                      className={`px-2.5 py-1 rounded-full border ${isSelected ? 'bg-rose-400 border-rose-400' : 'bg-slate-100 border-slate-200'} flex-row items-center`}
                     >
                       <Tag size={10} color={isSelected ? '#FFFFFF' : '#64748B'} className="mr-1" />
                       <Text className={`text-[11px] font-bold ${isSelected ? 'text-white' : 'text-slate-600'}`}>{presetTag}</Text>
@@ -561,34 +564,34 @@ export default function CallModal({ visible, onClose, lead, onSubmit, isDark, in
                       setTagInput('');
                     }
                   }}
-                  className="bg-slate-200 px-2.5 py-1 rounded-lg ml-2"
+                  className="bg-rose-400 px-3 py-1 rounded-lg ml-2"
                 >
-                  <Text className="text-[11px] font-bold text-slate-700">Add</Text>
+                  <Text className="text-[11px] font-bold text-white">Add</Text>
                 </TouchableOpacity>
               </View>
             </View>
           </ScrollView>
 
           {/* Footer Submit */}
-          <View className="pt-3 border-t border-slate-100 flex-row justify-between items-center">
+          <View className={`pt-3 border-t flex-row justify-between items-center ${isDark ? 'border-slate-700' : 'border-slate-100'}`}>
             <TouchableOpacity
               onPress={onClose}
               disabled={submitting}
-              className="w-[28%] py-3.5 rounded-2xl border justify-center items-center border-slate-300 bg-white"
+              className={`w-[28%] py-3.5 rounded-2xl border justify-center items-center ${isDark ? 'border-slate-600 bg-slate-700' : 'border-slate-300 bg-white'}`}
             >
-              <Text className="text-xs font-bold text-slate-700">Cancel</Text>
+              <Text className={`text-xs font-bold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Cancel</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={handleFormSubmit}
               disabled={submitting}
-              className="w-[68%] bg-indigo-600 py-3.5 rounded-2xl flex-row justify-center items-center shadow-md active:bg-indigo-700"
+              className="w-[68%] bg-rose-400 py-3.5 rounded-2xl flex-row justify-center items-center shadow-sm shadow-rose-200/60 active:bg-rose-500"
             >
               {submitting ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <>
-                  <CircleCheck size={18} color="#FFB703" />
+                  <CircleCheck size={18} color="#FFFFFF" />
                   <Text className="text-white text-xs font-bold tracking-wide ml-2">SAVE CALL OUTCOME</Text>
                 </>
               )}

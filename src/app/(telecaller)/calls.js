@@ -1,23 +1,46 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, RefreshControl, TouchableOpacity, ActivityIndicator, Image } from 'react-native';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { View, Text, ScrollView, RefreshControl, TouchableOpacity, ActivityIndicator, TextInput, Alert } from 'react-native';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
+import { Audio } from 'expo-av';
 import api from '../../services/api';
-import { Filter, PhoneOutgoing, PhoneIncoming, PhoneMissed, Phone, ChevronLeft } from 'lucide-react-native';
+import { Search, PhoneOutgoing, Play, Square, X } from 'lucide-react-native';
 import OfflineBanner from '../../components/OfflineBanner';
+import ScreenHeader from '../../components/ScreenHeader';
+import { useThemeStore } from '../../store/themeStore';
+import { useAuthStore } from '../../store/authStore';
 
 export default function CallLogsPage() {
   const router = useRouter();
+  const { theme } = useThemeStore();
+  const { token } = useAuthStore();
+  const isDark = theme === 'dark';
+
   const [activeTab, setActiveTab] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearch, setShowSearch] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [playingUrl, setPlayingUrl] = useState(null);
+  const soundRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (soundRef.current) {
+        soundRef.current.unloadAsync().catch(() => {});
+      }
+    };
+  }, []);
 
   const { data: logs, isLoading, error, refetch } = useQuery({
     queryKey: ['telecallerCallLogs'],
+    enabled: !!token,
     queryFn: async () => {
       const response = await api.get('/calls/my-logs');
       return response.data;
     },
-    staleTime: 5 * 60 * 1000
+    staleTime: 2 * 60 * 1000,
+    placeholderData: (prev) => prev
   });
 
   const onRefresh = async () => {
@@ -26,126 +49,212 @@ export default function CallLogsPage() {
     setRefreshing(false);
   };
 
-  const tabs = ['ALL', 'OUTGOING', 'INCOMING', 'MISSED'];
+  const handleTogglePlay = async (url) => {
+    try {
+      if (soundRef.current) {
+        await soundRef.current.unloadAsync();
+        soundRef.current = null;
+        if (playingUrl === url) {
+          setPlayingUrl(null);
+          return;
+        }
+      }
+      const fullUrl = url.startsWith('http')
+        ? url
+        : `${(api.defaults.baseURL || '').replace(/\/api\/?$/, '')}${url.startsWith('/') ? '' : '/'}${url}`;
+      setPlayingUrl(url);
+      const { sound } = await Audio.Sound.createAsync({ uri: fullUrl }, { shouldPlay: true });
+      soundRef.current = sound;
+      sound.setOnPlaybackStatusUpdate((st) => {
+        if (st.didJustFinish) {
+          setPlayingUrl(null);
+          soundRef.current = null;
+        }
+      });
+    } catch {
+      setPlayingUrl(null);
+      Alert.alert('Playback Notice', 'Recording could not be streamed.');
+    }
+  };
 
-  const filteredLogs = logs?.filter(log => {
-    if (activeTab === 'ALL') return true;
-    if (activeTab === 'OUTGOING') return true; // App currently logs only outgoing
-    return false;
-  }) || [];
+  const tabs = ['ALL', 'CONNECTED', 'NOT CONNECTED', 'OUTGOING'];
+
+  const filteredLogs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return (logs || []).filter((log) => {
+      if (activeTab === 'CONNECTED') {
+        const st = (log.status || '').toLowerCase();
+        if (!(log.duration > 0 || st === 'completed' || st.includes('interest') || st.includes('connect'))) return false;
+      } else if (activeTab === 'NOT CONNECTED') {
+        const st = (log.status || '').toLowerCase();
+        if (log.duration > 0 || st === 'completed') return false;
+      }
+      if (!q) return true;
+      return (
+        (log.lead_name || '').toLowerCase().includes(q) ||
+        (log.lead_mobile || '').includes(q) ||
+        (log.notes || '').toLowerCase().includes(q)
+      );
+    });
+  }, [logs, activeTab, searchQuery]);
 
   return (
-    <View className="flex-1 bg-[#F5F7FF]">
+    <View style={{ flex: 1 }} className={`flex-1 ${isDark ? 'bg-slate-800' : 'bg-[#F8FAFC]'}`}>
       <OfflineBanner />
 
-      {/* HEADER */}
-      <View className="bg-indigo-600 pt-14 pb-0 z-10 shadow-sm">
-        <View className="px-4 flex-row items-center justify-between mb-6">
-          <View className="flex-row items-center">
-            <TouchableOpacity onPress={() => router.back()} className="mr-3 p-1">
-              <ChevronLeft color="#ffffff" size={28} />
-            </TouchableOpacity>
-            <Image 
-              source={require('../../../assets/images/logo-3d.png')}
-              style={{ width: 30, height: 30, borderRadius: 8, marginRight: 8, borderWidth: 1.5, borderColor: '#A5B4FC' }}
-              resizeMode="cover"
-            />
-            <Text className="text-white text-xl font-bold tracking-tight">
-              Call Logs
-            </Text>
-          </View>
-          <TouchableOpacity className="p-1">
-            <Filter color="#ffffff" size={22} />
+      <ScreenHeader
+        title="Call Logs"
+        subtitle={`${filteredLogs.length} recorded dial attempts`}
+        showBack={true}
+        isDark={isDark}
+        rightActions={
+          <TouchableOpacity
+            onPress={() => setShowSearch(!showSearch)}
+            className={`w-10 h-10 rounded-xl border items-center justify-center ${
+              showSearch ? 'bg-rose-400 border-rose-400' : isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'
+            }`}
+          >
+            <Search size={17} color={showSearch ? '#FFFFFF' : isDark ? '#E2E8F0' : '#475569'} />
           </TouchableOpacity>
-        </View>
+        }
+      >
+        {showSearch && (
+          <View className={`mt-3 flex-row items-center border rounded-xl px-3.5 h-10 ${isDark ? 'bg-slate-800 border-slate-600' : 'bg-slate-50 border-slate-200'}`}>
+            <Search size={14} color="#94A3B8" />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Filter logs by name, number, or remarks..."
+              placeholderTextColor="#94A3B8"
+              className={`flex-1 ml-2 text-xs ${isDark ? 'text-white' : 'text-slate-800'}`}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <X size={14} color="#94A3B8" />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
-        {/* TABS */}
-        <View className="flex-row px-4 justify-between">
-          {tabs.map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              onPress={() => setActiveTab(tab)}
-              className={`pb-3 border-b-[3px] ${activeTab === tab ? 'border-amber-300' : 'border-transparent'}`}
-            >
-              <Text className={`text-[12px] font-semibold tracking-widest ${activeTab === tab ? 'text-white' : 'text-indigo-200'}`}>
-                {tab}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-3">
+          <View className="flex-row gap-2">
+            {tabs.map((tab) => {
+              const active = activeTab === tab;
+              return (
+                <TouchableOpacity
+                  key={tab}
+                  onPress={() => setActiveTab(tab)}
+                  className={`px-3.5 py-1.5 rounded-full border ${
+                    active ? 'bg-rose-400 border-rose-400' : isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'
+                  }`}
+                >
+                  <Text className={`text-[11px] font-semibold tracking-wider ${active ? 'text-white' : isDark ? 'text-slate-200' : 'text-slate-600'}`}>
+                    {tab}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </ScrollView>
+      </ScreenHeader>
 
-      {/* LIST */}
-      {isLoading ? (
+      {isLoading && !logs ? (
         <View className="flex-1 justify-center items-center">
-          <ActivityIndicator size="large" color="#4F46E5" />
+          <ActivityIndicator size="large" color="#FB7185" />
         </View>
-      ) : error ? (
+      ) : error && !logs ? (
         <View className="flex-1 justify-center items-center">
-          <Text className="text-red-500 font-semibold">Failed to load logs</Text>
+          <Text className={`font-semibold ${isDark ? 'text-white' : 'text-slate-700'}`}>Failed to load logs</Text>
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#4F46E5']} />}
+          contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#FB7185']} tintColor="#FB7185" />}
           showsVerticalScrollIndicator={false}
         >
           {filteredLogs.length === 0 ? (
             <View className="py-20 items-center justify-center">
-              <Image 
+              <Image
                 source={require('../../../assets/images/all-caught-up.png')}
                 style={{ width: 140, height: 140, marginBottom: 14 }}
-                resizeMode="contain"
+                contentFit="contain"
+                cachePolicy="memory-disk"
               />
-              <Text className="text-indigo-950 font-bold text-base">No Call History Found</Text>
-              <Text className="text-slate-500 text-xs mt-1 text-center">New incoming and outgoing call attempts will appear here.</Text>
+              <Text className={`font-bold text-base ${isDark ? 'text-white' : 'text-slate-800'}`}>No Call History Found</Text>
+              <Text className={`text-xs mt-1 text-center ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
+                New incoming and outgoing call attempts will appear here.
+              </Text>
             </View>
           ) : (
-            filteredLogs.map((log) => {
-              const timeString = new Date(log.start_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-              const dateString = new Date(log.start_time).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-              
+            filteredLogs.map((log, index) => {
+              const dt = new Date(log.start_time || Date.now());
+              const timeString = dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+              const dateString = dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
               return (
-                <View key={log.id} className="bg-white p-4 rounded-2xl mb-3 shadow-xs border border-indigo-100 flex-row justify-between items-start">
-                  <Image 
+                <TouchableOpacity
+                  key={`call-log-${log.id || log._id || 'log'}-${index}`}
+                  onPress={() => log.lead_id && router.push(`/lead/${log.lead_id}`)}
+                  activeOpacity={0.85}
+                  className={`p-4 rounded-2xl mb-3 shadow-xs border flex-row justify-between items-start ${
+                    isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200/80'
+                  }`}
+                >
+                  <Image
                     source={require('../../../assets/images/avatar-customer.png')}
-                    style={{ width: 40, height: 40, borderRadius: 20, marginRight: 12, borderWidth: 1.5, borderColor: '#C7D2FE' }}
-                    resizeMode="cover"
+                    style={{ width: 40, height: 40, borderRadius: 20, marginRight: 12, borderWidth: 1.5, borderColor: isDark ? '#64748B' : '#E2E8F0' }}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
                   />
-                  <View className="flex-1 space-y-1.5 pr-2">
-                    <View className="flex-row justify-between items-start">
-                      <Text className="text-[15px] font-bold text-indigo-950">{log.lead_name}</Text>
-                      <View className={`px-2 py-0.5 rounded-full border ${log.status === 'Not Connected' ? 'bg-orange-50 border-orange-200' : 'bg-emerald-50 border-emerald-200'}`}>
-                        <Text className={`text-[10px] font-semibold ${log.status === 'Not Connected' ? 'text-orange-700' : 'text-emerald-700'}`}>{log.status}</Text>
+                  <View className="flex-1 pr-2">
+                    <View className="flex-row justify-between items-start mb-1">
+                      <Text className={`text-[15px] font-bold flex-1 mr-2 ${isDark ? 'text-white' : 'text-slate-800'}`}>{log.lead_name}</Text>
+                      <View className={`px-2 py-0.5 rounded-full border ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}>
+                        <Text className={`text-[10px] font-semibold ${isDark ? 'text-white' : 'text-slate-700'}`}>{log.status}</Text>
                       </View>
                     </View>
-                    <Text className="text-[13px] text-indigo-600 font-semibold mb-1">{log.lead_mobile}  •  {log.duration}s</Text>
-                    <Text className="text-[12px] text-slate-500 font-medium">
+                    <Text className={`text-xs font-semibold mb-1 ${isDark ? 'text-slate-200' : 'text-slate-600'}`}>
+                      {log.lead_mobile} • {log.duration}s
+                    </Text>
+                    <Text className={`text-[11px] font-medium ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
                       {dateString} at {timeString}
                     </Text>
-                    {log.notes ? (
-                      <View className="mt-2 bg-indigo-50/40 p-2.5 rounded-xl border border-indigo-100">
-                        <Text className="text-[13px] text-indigo-950 font-medium">{log.notes}</Text>
+                    {(log.remarks || log.notes) ? (
+                      <View className={`mt-2 p-2.5 rounded-xl border ${isDark ? 'bg-slate-800/60 border-slate-600' : 'bg-slate-50 border-slate-200'}`}>
+                        <Text className={`text-xs font-medium ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>{log.remarks || log.notes}</Text>
                       </View>
                     ) : null}
-                    
+
                     {log.followup_date && (
-                      <View className="mt-2 bg-amber-50 p-2.5 rounded-xl border border-amber-200 flex-row items-center">
-                        <Text className="text-[12px] font-semibold text-amber-800">Follow-up: </Text>
-                        <Text className="text-[12px] font-medium text-amber-700">{log.followup_date} at {log.followup_time}</Text>
+                      <View className={`mt-2 p-2 rounded-xl border flex-row items-center ${isDark ? 'bg-slate-800/60 border-slate-600' : 'bg-slate-50 border-slate-200'}`}>
+                        <Text className={`text-xs font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Follow-up: </Text>
+                        <Text className={`text-xs font-medium ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>{log.followup_date} at {log.followup_time}</Text>
                       </View>
                     )}
+
                     {log.recording_url ? (
-                      <TouchableOpacity className="mt-2 bg-indigo-50 p-2 rounded-xl border border-indigo-200 flex-row items-center w-[120px] justify-center">
-                        <Text className="text-[12px] font-semibold text-indigo-700">Play Recording</Text>
+                      <TouchableOpacity
+                        onPress={() => handleTogglePlay(log.recording_url)}
+                        className="mt-2 bg-rose-400 active:bg-rose-500 px-3 py-2 rounded-xl flex-row items-center self-start shadow-xs"
+                      >
+                        {playingUrl === log.recording_url ? (
+                          <>
+                            <Square size={12} color="#FFFFFF" fill="#FFFFFF" />
+                            <Text className="text-xs font-semibold text-white ml-1.5">Stop Audio</Text>
+                          </>
+                        ) : (
+                          <>
+                            <Play size={12} color="#FFFFFF" fill="#FFFFFF" />
+                            <Text className="text-xs font-semibold text-white ml-1.5">Play Recording</Text>
+                          </>
+                        )}
                       </TouchableOpacity>
                     ) : null}
                   </View>
                   <View className="mt-1">
-                    {/* Icon indicating call type */}
-                    <PhoneOutgoing size={18} color="#4F46E5" />
+                    <PhoneOutgoing size={16} color={isDark ? '#CBD5E1' : '#64748B'} />
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             })
           )}

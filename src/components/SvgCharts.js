@@ -1,29 +1,31 @@
 import React from 'react';
-import { View, Text, Dimensions } from 'react-native';
-import Svg, { Rect, Circle, G, Text as SvgText, Line } from 'react-native-svg';
-
-const screenWidth = Dimensions.get('window').width;
+import { View, Text, useWindowDimensions } from 'react-native';
+import Svg, { Rect, Circle, G, Text as SvgText } from 'react-native-svg';
 
 // 1. Grouped Horizontal Bar Chart for Telecaller Performance
 export function TelecallerPerformanceChart({ data, isDark }) {
+  const { width: screenWidth } = useWindowDimensions();
+
   if (!data || data.length === 0) {
     return (
       <View className="py-8 justify-center items-center">
-        <Text className={isDark ? 'text-slate-400' : 'text-slate-500'}>No performance data available</Text>
+        <Text className={`text-xs font-medium ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
+          No performance data available
+        </Text>
       </View>
     );
   }
 
-  const labelWidth = 80;
-  const chartWidth = screenWidth - 70; // padding adjustments
-  const barContainerWidth = chartWidth - labelWidth;
-  const rowHeight = 65;
-  const chartHeight = data.length * rowHeight + 40;
+  const labelWidth = 84;
+  const chartWidth = Math.max(240, Math.min(screenWidth - 72, 680));
+  const barContainerWidth = Math.max(120, chartWidth - labelWidth);
+  const rowHeight = 62;
+  const chartHeight = data.length * rowHeight + 24;
 
   // Find max value for scaling
   let maxValue = 1;
   data.forEach(item => {
-    const total = item.freshLeads + item.followUps + item.interested + item.notConnected + item.closed;
+    const total = (item.freshLeads || 0) + (item.followUps || 0) + (item.interested || 0) + (item.notConnected || 0) + (item.closed || 0);
     if (total > maxValue) maxValue = total;
   });
 
@@ -32,30 +34,28 @@ export function TelecallerPerformanceChart({ data, isDark }) {
     fresh: '#94A3B8', // slate-400
     followUps: '#F59E0B', // amber-500
     interested: '#10B981', // emerald-500
-    notConnected: '#EF4444', // red-500
+    notConnected: '#FB7185', // rose-400 soft light pink
     closed: '#8B5CF6', // purple-500
   };
 
   return (
-    <View className="my-2">
+    <View className="my-1">
       <Svg width={chartWidth} height={chartHeight}>
         <G>
           {data.map((item, index) => {
-            const y = index * rowHeight + 20;
+            const y = index * rowHeight + 12;
             const values = [
-              { key: 'fresh', val: item.freshLeads },
-              { key: 'followUps', val: item.followUps },
-              { key: 'interested', val: item.interested },
-              { key: 'notConnected', val: item.notConnected },
-              { key: 'closed', val: item.closed }
+              { key: 'fresh', val: item.freshLeads || 0 },
+              { key: 'followUps', val: item.followUps || 0 },
+              { key: 'interested', val: item.interested || 0 },
+              { key: 'notConnected', val: item.notConnected || 0 },
+              { key: 'closed', val: item.closed || 0 }
             ];
 
-            // Render horizontal stacked bar
             let accumulatedWidth = 0;
 
             return (
               <G key={index}>
-                {/* Telecaller Name Label */}
                 <SvgText
                   x={0}
                   y={y + 20}
@@ -63,15 +63,14 @@ export function TelecallerPerformanceChart({ data, isDark }) {
                   fontSize="12"
                   fontWeight="bold"
                 >
-                  {item.telecallerName.length > 10 
-                    ? `${item.telecallerName.substring(0, 9)}...` 
-                    : item.telecallerName}
+                  {item.telecallerName && item.telecallerName.length > 10
+                    ? `${item.telecallerName.substring(0, 9)}...`
+                    : item.telecallerName || 'Caller'}
                 </SvgText>
 
-                {/* Draw segments */}
                 {values.map((valObj) => {
                   if (valObj.val === 0) return null;
-                  const segmentWidth = (valObj.val / maxValue) * barContainerWidth;
+                  const segmentWidth = Math.max(4, (valObj.val / maxValue) * barContainerWidth);
                   const barX = labelWidth + accumulatedWidth;
                   accumulatedWidth += segmentWidth;
 
@@ -82,32 +81,30 @@ export function TelecallerPerformanceChart({ data, isDark }) {
                       y={y + 8}
                       width={segmentWidth}
                       height={18}
-                      rx={3}
+                      rx={4}
                       fill={colors[valObj.key]}
                     />
                   );
                 })}
 
-                {/* If total is 0, draw an empty spacer bar */}
                 {accumulatedWidth === 0 && (
                   <Rect
                     x={labelWidth}
                     y={y + 8}
-                    width={10}
+                    width={14}
                     height={18}
-                    rx={3}
-                    fill={isDark ? '#334155' : '#E2E8F0'}
+                    rx={4}
+                    fill={isDark ? '#475569' : '#E2E8F0'}
                   />
                 )}
 
-                {/* Subtitle / Totals */}
                 <SvgText
                   x={labelWidth}
-                  y={y + 38}
-                  fill={isDark ? '#64748B' : '#94A3B8'}
+                  y={y + 40}
+                  fill={isDark ? '#CBD5E1' : '#64748B'}
                   fontSize="10"
                 >
-                  {`Int: ${item.interested} | Clsd: ${item.closed} | FU: ${item.followUps}`}
+                  {`Int: ${item.interested || 0}  |  Closed: ${item.closed || 0}  |  FU: ${item.followUps || 0}`}
                 </SvgText>
               </G>
             );
@@ -116,26 +113,26 @@ export function TelecallerPerformanceChart({ data, isDark }) {
       </Svg>
 
       {/* Legends */}
-      <View className="flex-row flex-wrap justify-between mt-4 px-2">
-        <View className="flex-row items-center mr-3 mb-2">
-          <View className="w-3 h-3 rounded-full mr-1.5" style={{ backgroundColor: colors.fresh }} />
-          <Text className={`text-xxs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Assigned/Fresh</Text>
+      <View className="flex-row flex-wrap gap-x-4 gap-y-2 mt-3 px-1">
+        <View className="flex-row items-center">
+          <View className="w-2.5 h-2.5 rounded-full mr-1.5" style={{ backgroundColor: colors.fresh }} />
+          <Text className={`text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Assigned/Fresh</Text>
         </View>
-        <View className="flex-row items-center mr-3 mb-2">
-          <View className="w-3 h-3 rounded-full mr-1.5" style={{ backgroundColor: colors.followUps }} />
-          <Text className={`text-xxs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Follow Ups</Text>
+        <View className="flex-row items-center">
+          <View className="w-2.5 h-2.5 rounded-full mr-1.5" style={{ backgroundColor: colors.followUps }} />
+          <Text className={`text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Follow Ups</Text>
         </View>
-        <View className="flex-row items-center mr-3 mb-2">
-          <View className="w-3 h-3 rounded-full mr-1.5" style={{ backgroundColor: colors.interested }} />
-          <Text className={`text-xxs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Interested</Text>
+        <View className="flex-row items-center">
+          <View className="w-2.5 h-2.5 rounded-full mr-1.5" style={{ backgroundColor: colors.interested }} />
+          <Text className={`text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Interested</Text>
         </View>
-        <View className="flex-row items-center mr-3 mb-2">
-          <View className="w-3 h-3 rounded-full mr-1.5" style={{ backgroundColor: colors.notConnected }} />
-          <Text className={`text-xxs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Not Connected</Text>
+        <View className="flex-row items-center">
+          <View className="w-2.5 h-2.5 rounded-full mr-1.5" style={{ backgroundColor: colors.notConnected }} />
+          <Text className={`text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Not Connected</Text>
         </View>
-        <View className="flex-row items-center mb-2">
-          <View className="w-3 h-3 rounded-full mr-1.5" style={{ backgroundColor: colors.closed }} />
-          <Text className={`text-xxs font-semibold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Closed</Text>
+        <View className="flex-row items-center">
+          <View className="w-2.5 h-2.5 rounded-full mr-1.5" style={{ backgroundColor: colors.closed }} />
+          <Text className={`text-[10px] font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Closed</Text>
         </View>
       </View>
     </View>
@@ -144,8 +141,8 @@ export function TelecallerPerformanceChart({ data, isDark }) {
 
 // 2. Conversion Analytics Donut Chart
 export function ConversionDonutChart({ connected, notConnected, conversionRate, isDark }) {
-  const size = 150;
-  const strokeWidth = 16;
+  const size = 144;
+  const strokeWidth = 15;
   const radius = (size - strokeWidth) / 2;
   const circumference = radius * 2 * Math.PI;
 
@@ -157,27 +154,25 @@ export function ConversionDonutChart({ connected, notConnected, conversionRate, 
   const strokeDashoffsetNotConnected = circumference - (notConnectedPercent / 100) * circumference;
 
   return (
-    <View className="flex-row items-center justify-around py-4">
+    <View className="flex-row items-center justify-around py-3">
       {/* Circle Graph */}
       <View style={{ width: size, height: size }}>
         <Svg width={size} height={size}>
           <G transform={`rotate(-90, ${size / 2}, ${size / 2})`}>
-            {/* Background Circle */}
             <Circle
               cx={size / 2}
               cy={size / 2}
               r={radius}
-              stroke={isDark ? '#1E293B' : '#E2E8F0'}
+              stroke={isDark ? '#475569' : '#F1F5F9'}
               strokeWidth={strokeWidth}
               fill="none"
             />
-            {/* Connected Circle segment */}
             {connected > 0 && (
               <Circle
                 cx={size / 2}
                 cy={size / 2}
                 r={radius}
-                stroke="#10B981" // emerald-500
+                stroke="#10B981"
                 strokeWidth={strokeWidth}
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffsetConnected}
@@ -185,17 +180,15 @@ export function ConversionDonutChart({ connected, notConnected, conversionRate, 
                 fill="none"
               />
             )}
-            {/* Not Connected Circle segment (shifted) */}
             {notConnected > 0 && (
               <Circle
                 cx={size / 2}
                 cy={size / 2}
                 r={radius}
-                stroke="#EF4444" // red-500
+                stroke="#FB7185"
                 strokeWidth={strokeWidth}
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffsetNotConnected}
-                // Shift offset to start where connected ends
                 transform={`rotate(${connected > 0 ? (connectedPercent / 100) * 360 : 0}, ${size / 2}, ${size / 2})`}
                 strokeLinecap="round"
                 fill="none"
@@ -203,45 +196,44 @@ export function ConversionDonutChart({ connected, notConnected, conversionRate, 
             )}
           </G>
         </Svg>
-        {/* Inner Label */}
         <View className="absolute inset-0 justify-center items-center">
           <Text className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-slate-800'}`}>
             {conversionRate}%
           </Text>
-          <Text className={`text-xxs font-bold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+          <Text className={`text-[10px] font-bold uppercase tracking-wider ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
             Conversions
           </Text>
         </View>
       </View>
 
       {/* Info Stats */}
-      <View className="space-y-3 px-4">
+      <View className="space-y-3 px-3">
         <View>
           <View className="flex-row items-center">
-            <View className="w-3.5 h-3.5 bg-emerald-500 rounded-md mr-2" />
-            <Text className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+            <View className="w-3 h-3 bg-[#10B981] rounded-sm mr-2" />
+            <Text className={`text-xs font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
               Connected Calls
             </Text>
           </View>
-          <Text className={`text-lg font-bold ml-5.5 ${isDark ? 'text-white' : 'text-slate-800'}`}>
-            {connected} <Text className={`text-xs font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>({Math.round(connectedPercent)}%)</Text>
+          <Text className={`text-base font-bold ml-5 ${isDark ? 'text-white' : 'text-slate-800'}`}>
+            {connected} <Text className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>({Math.round(connectedPercent)}%)</Text>
           </Text>
         </View>
 
         <View>
           <View className="flex-row items-center">
-            <View className="w-3.5 h-3.5 bg-red-500 rounded-md mr-2" />
-            <Text className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+            <View className="w-3 h-3 bg-[#FB7185] rounded-sm mr-2" />
+            <Text className={`text-xs font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
               Not Connected
             </Text>
           </View>
-          <Text className={`text-lg font-bold ml-5.5 ${isDark ? 'text-white' : 'text-slate-800'}`}>
-            {notConnected} <Text className={`text-xs font-normal ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>({Math.round(notConnectedPercent)}%)</Text>
+          <Text className={`text-base font-bold ml-5 ${isDark ? 'text-white' : 'text-slate-800'}`}>
+            {notConnected} <Text className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>({Math.round(notConnectedPercent)}%)</Text>
           </Text>
         </View>
-        
-        <View className="border-t border-slate-700/20 pt-2">
-          <Text className={`text-xxs uppercase tracking-wider font-semibold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+
+        <View className={`border-t pt-2 ${isDark ? 'border-slate-600' : 'border-slate-100'}`}>
+          <Text className={`text-[10px] uppercase tracking-wider font-semibold ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
             Total Logs Checked
           </Text>
           <Text className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-800'}`}>

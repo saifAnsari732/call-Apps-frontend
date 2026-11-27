@@ -17,39 +17,39 @@ export default function LeadTimeline({ timeline, isDark }) {
       case 'CREATED':
         return {
           icon: <UserPlus size={14} color="#FFFFFF" />,
-          color: 'bg-blue-500',
-          textColor: 'text-blue-500'
+          color: 'bg-slate-600',
+          textColor: 'text-slate-700'
         };
       case 'ASSIGNED':
         return {
           icon: <FileText size={14} color="#FFFFFF" />,
-          color: 'bg-indigo-500',
-          textColor: 'text-indigo-500'
+          color: 'bg-slate-600',
+          textColor: 'text-slate-700'
         };
       case 'CALL':
         return {
           icon: <Phone size={14} color="#FFFFFF" />,
-          color: 'bg-emerald-500',
-          textColor: 'text-emerald-500'
+          color: 'bg-slate-600',
+          textColor: 'text-slate-700'
         };
       case 'FOLLOWUP':
         return {
           icon: <Calendar size={14} color="#FFFFFF" />,
-          color: 'bg-amber-500',
-          textColor: 'text-amber-500'
+          color: 'bg-slate-600',
+          textColor: 'text-slate-700'
         };
       case 'CONVERTED_DIST':
       case 'CONVERTED_TRADE':
         return {
           icon: <Award size={14} color="#FFFFFF" />,
-          color: 'bg-purple-500',
-          textColor: 'text-purple-500'
+          color: 'bg-slate-600',
+          textColor: 'text-slate-700'
         };
       default:
         return {
           icon: <CheckCircle2 size={14} color="#FFFFFF" />,
           color: 'bg-slate-500',
-          textColor: 'text-slate-500'
+          textColor: 'text-slate-600'
         };
     }
   };
@@ -96,7 +96,7 @@ export default function LeadTimeline({ timeline, isDark }) {
                 <Text className={`font-bold text-sm ${isDark ? 'text-white' : 'text-slate-800'}`}>
                   {event.title}
                 </Text>
-                <Text className={`text-xxs ${isDark ? 'text-slate-400' : 'text-slate-400'}`}>
+                <Text className={`text-[10px] ${isDark ? 'text-slate-300' : 'text-slate-400'}`}>
                   {formatDate(event.date)}
                 </Text>
               </View>
@@ -104,9 +104,9 @@ export default function LeadTimeline({ timeline, isDark }) {
                 {event.description}
               </Text>
               {event.recording && (
-                <View className="flex-row items-center mt-1 bg-amber-500/10 border border-amber-500/20 px-2 py-1.5 rounded-lg self-start">
-                  <Phone size={12} color="#F59E0B" />
-                  <Text className="text-amber-500 text-xxs font-semibold ml-1.5">Recording uploaded</Text>
+                <View className="flex-row items-center mt-1 bg-slate-100 border border-slate-200 px-2 py-1.5 rounded-lg self-start">
+                  <Phone size={12} color="#64748B" />
+                  <Text className="text-slate-700 text-[10px] font-semibold ml-1.5">Recording uploaded</Text>
                 </View>
               )}
             </View>

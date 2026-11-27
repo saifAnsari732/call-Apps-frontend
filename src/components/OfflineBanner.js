@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { WifiOff, RotateCw } from 'lucide-react-native';
-import { getOfflineQueue, syncOfflineRequests } from '../services/api';
+import { getOfflineQueue, syncOfflineRequests, subscribeOfflineQueue } from '../services/api';
 
 export default function OfflineBanner() {
   const [queueCount, setQueueCount] = useState(0);
@@ -14,18 +14,14 @@ export default function OfflineBanner() {
 
   useEffect(() => {
     checkQueue();
-    // Check every 10 seconds
-    const interval = setInterval(checkQueue, 10000);
-    return () => clearInterval(interval);
+    const unsub = subscribeOfflineQueue((len) => setQueueCount(len));
+    return unsub;
   }, []);
 
   const handleSync = async () => {
     setSyncing(true);
     try {
-      const result = await syncOfflineRequests();
-      if (result.count > 0) {
-        console.log(`Synced ${result.count} requests successfully.`);
-      }
+      await syncOfflineRequests();
       await checkQueue();
     } catch (err) {
       console.log('Manual sync failed:', err.message);
@@ -37,24 +33,24 @@ export default function OfflineBanner() {
   if (queueCount === 0) return null;
 
   return (
-    <View className="bg-amber-500 px-4 py-2 flex-row justify-between items-center shadow-md">
+    <View className="bg-slate-700 px-4 py-2.5 flex-row justify-between items-center shadow-sm">
       <View className="flex-row items-center flex-1">
-        <WifiOff size={16} color="#FFFFFF" />
-        <Text className="text-white text-xs font-bold ml-2.5 flex-1">
+        <WifiOff size={15} color="#FFFFFF" />
+        <Text className="text-white text-xs font-semibold ml-2.5 flex-1">
           Offline Mode: {queueCount} pending {queueCount === 1 ? 'change' : 'changes'} saved locally
         </Text>
       </View>
-      <TouchableOpacity 
-        onPress={handleSync} 
+      <TouchableOpacity
+        onPress={handleSync}
         disabled={syncing}
-        className="bg-indigo-900/20 hover:bg-indigo-900/30 px-3 py-1.5 rounded-lg flex-row items-center"
+        className="bg-rose-400 active:bg-rose-500 px-3 py-1.5 rounded-lg flex-row items-center"
       >
         {syncing ? (
           <ActivityIndicator size="small" color="#FFFFFF" style={{ marginRight: 4 }} />
         ) : (
           <RotateCw size={12} color="#FFFFFF" style={{ marginRight: 6 }} />
         )}
-        <Text className="text-white text-xxs font-extrabold uppercase tracking-wider">Sync</Text>
+        <Text className="text-white text-[10px] font-bold uppercase tracking-wider">Sync</Text>
       </TouchableOpacity>
     </View>
   );

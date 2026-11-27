@@ -1,31 +1,182 @@
-import React, { useState } from 'react';
-import { View, Text, FlatList, TextInput, TouchableOpacity, ActivityIndicator, RefreshControl, Linking, Alert, ScrollView, Image } from 'react-native';
+import React, { useState, useMemo, useCallback } from 'react';
+import { View, Text, FlatList, TextInput, TouchableOpacity, ActivityIndicator, RefreshControl, Linking, ScrollView } from 'react-native';
+import { Image } from 'expo-image';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../services/api';
-import { Search, MapPin, Briefcase, CalendarClock, ChevronRight, Phone, ChevronLeft, MessageCircle, X, Tag, Star, Zap, Flame, Award, Ban } from 'lucide-react-native';
+import { Search, MapPin, ChevronRight, ChevronDown, ChevronUp, Phone, MessageCircle, X, Star, Zap, Flame, Award } from 'lucide-react-native';
 import OfflineBanner from '../../components/OfflineBanner';
+import ScreenHeader from '../../components/ScreenHeader';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useThemeStore } from '../../store/themeStore';
+import { useAuthStore } from '../../store/authStore';
+
+const getStatusBadge = (status) => {
+  switch (status) {
+    case 'New':
+    case 'Fresh Lead':
+      return { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-slate-700' };
+    case 'Contacted':
+      return { bg: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-slate-700' };
+    case 'Interested':
+    case 'Qualified':
+      return { bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-slate-700' };
+    case 'Follow Up':
+    case 'Follow-up Required':
+    case 'Callback':
+      return { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-slate-700' };
+    case 'Converted':
+    case 'Closed':
+      return { bg: 'bg-teal-50', border: 'border-teal-200', text: 'text-slate-700' };
+    case 'Demo Scheduled':
+      return { bg: 'bg-violet-50', border: 'border-violet-200', text: 'text-slate-700' };
+    case 'Payment Pending':
+      return { bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-slate-700' };
+    case 'Wrong Number':
+    case 'Not Interested':
+    case 'Lost':
+    case 'Rejected':
+      return { bg: 'bg-rose-50', border: 'border-rose-200', text: 'text-slate-700' };
+    default:
+      return { bg: 'bg-slate-100', border: 'border-slate-200', text: 'text-slate-700' };
+  }
+};
+
+const TelecallerLeadCard = React.memo(({ item, isDark, onOpenLead, onCall, onWhatsApp }) => {
+  const [expanded, setExpanded] = useState(false);
+  const badge = getStatusBadge(item.status);
+  const leadId = item.id || item._id;
+
+  return (
+    <View
+      className={`rounded-2xl mb-2.5 border shadow-xs ${
+        isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200/90'
+      }`}
+    >
+      {/* COMPACT COLLAPSED HEADER (Sleek ~54px height - tap to expand/collapse) */}
+      <TouchableOpacity
+        onPress={() => setExpanded(!expanded)}
+        activeOpacity={0.7}
+        className="p-3 flex-row items-center justify-between"
+      >
+        <View className="flex-row items-center flex-1 mr-2">
+          <Image
+            source={require('../../../assets/images/avatar-customer.png')}
+            style={{ width: 36, height: 36, borderRadius: 18, marginRight: 10, borderWidth: 1, borderColor: isDark ? '#64748B' : '#E2E8F0', flexShrink: 0 }}
+            contentFit="cover"
+            cachePolicy="memory-disk"
+          />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View className="flex-row items-center gap-1.5 flex-wrap">
+              <Text className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-800'}`} numberOfLines={1}>
+                {item.name || 'Unnamed Prospect'}
+              </Text>
+              {item.lead_id && (
+                <View className={`border px-1 py-0.2 rounded ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}>
+                  <Text className={`text-[9px] font-mono font-bold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>{item.lead_id}</Text>
+                </View>
+              )}
+            </View>
+            <Text className={`text-[11px] font-medium mt-0.5 ${isDark ? 'text-slate-300' : 'text-slate-500'}`} numberOfLines={1}>
+              +91 {item.mobile} {item.city ? `• ${item.city}` : ''}
+            </Text>
+          </View>
+        </View>
+
+        <View className="flex-row items-center gap-2">
+          <View className={`px-2 py-0.5 rounded-full border ${isDark ? 'bg-slate-600 border-slate-500' : `${badge.bg} ${badge.border}`}`}>
+            <Text className={`text-[9px] font-bold uppercase ${isDark ? 'text-white' : badge.text}`}>
+              {item.status || 'New'}
+            </Text>
+          </View>
+          <View className={`w-7 h-7 rounded-full items-center justify-center ${isDark ? 'bg-slate-600' : 'bg-slate-100'}`}>
+            {expanded ? (
+              <ChevronUp size={15} color={isDark ? '#E2E8F0' : '#475569'} />
+            ) : (
+              <ChevronDown size={15} color={isDark ? '#E2E8F0' : '#475569'} />
+            )}
+          </View>
+        </View>
+      </TouchableOpacity>
+
+      {/* EXPANDED CONTENT (Revealed on click) */}
+      {expanded && (
+        <View className={`px-3.5 pb-3.5 pt-1 border-t ${isDark ? 'border-slate-600' : 'border-slate-100'}`}>
+          {/* Details Row: Location & Product Interest */}
+          <View className="flex-row items-center justify-between py-2 border-b border-slate-100 mb-2.5">
+            <View className="flex-row items-center flex-1 pr-2">
+              <MapPin size={12} color={isDark ? '#CBD5E1' : '#64748B'} />
+              <Text className={`text-xs font-medium ml-1.5 ${isDark ? 'text-slate-300' : 'text-slate-600'}`} numberOfLines={1}>
+                {item.city ? `${item.city}${item.state ? `, ${item.state}` : ''}` : 'Location N/A'}
+              </Text>
+            </View>
+            <Text className={`text-xs font-bold ${isDark ? 'text-slate-200' : 'text-slate-700'}`} numberOfLines={1}>
+              {item.product_interest || item.business_type || 'General Inquiry'}
+            </Text>
+          </View>
+
+          {item.alternate_mobile ? (
+            <View className="flex-row items-center mb-2 px-1">
+              <Text className={`text-[11px] font-medium ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Alternate Mobile: <Text className="font-bold text-slate-700">+91 {item.alternate_mobile}</Text>
+              </Text>
+            </View>
+          ) : null}
+
+          {/* Action Buttons Row: Direct Call, WhatsApp & Open Details */}
+          <View className="flex-row items-center gap-2 pt-1">
+            <TouchableOpacity
+              onPress={() => onCall(item.mobile)}
+              activeOpacity={0.8}
+              className="flex-1 bg-rose-400 active:bg-rose-500 py-2.5 rounded-xl flex-row items-center justify-center shadow-xs shadow-rose-200/60"
+            >
+              <Phone size={13} color="#ffffff" fill="#ffffff" />
+              <Text className="text-white text-xs font-bold ml-1.5">Direct Call</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => onWhatsApp(item)}
+              activeOpacity={0.8}
+              className="w-11 h-10 rounded-xl bg-[#25D366] active:bg-emerald-600 items-center justify-center shadow-xs"
+            >
+              <MessageCircle size={17} color="#ffffff" fill="#ffffff" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => onOpenLead(leadId)}
+              activeOpacity={0.8}
+              className={`px-3 py-2.5 rounded-xl border flex-row items-center ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}
+            >
+              <Text className={`text-xs font-bold mr-1 ${isDark ? 'text-white' : 'text-slate-700'}`}>View</Text>
+              <ChevronRight size={14} color={isDark ? '#E2E8F0' : '#475569'} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+});
 
 export default function TelecallerLeadList() {
   const router = useRouter();
   const { category, tag } = useLocalSearchParams();
-  const [refreshing, setRefreshing] = useState(false);
+  const { theme } = useThemeStore();
+  const { token } = useAuthStore();
+  const isDark = theme === 'dark';
 
-  // Filter & Search states (Requirement 10: Global Mobile Number Search)
+  const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('ALL'); // 'ALL' | 'HOT' | 'UNCONTACTED' | 'INTERESTED' | 'CONVERTED'
 
+  // Single fast cached query; search & filter run instantaneously at 0ms in memory
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['telecallerLeadsList', searchQuery, category, tag],
+    queryKey: ['telecallerLeadsBase'],
+    enabled: !!token,
     queryFn: async () => {
-      const response = await api.get('/leads', {
-        params: {
-          query: searchQuery || undefined
-        }
-      });
+      const response = await api.get('/leads');
       return response.data;
     },
-    staleTime: 60 * 1000
+    staleTime: 2 * 60 * 1000,
+    placeholderData: (prev) => prev
   });
 
   const onRefresh = async () => {
@@ -34,102 +185,67 @@ export default function TelecallerLeadList() {
     setRefreshing(false);
   };
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'New':
-      case 'Fresh Lead':
-        return { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700' };
-      case 'Contacted':
-        return { bg: 'bg-indigo-50', border: 'border-indigo-200', text: 'text-indigo-700' };
-      case 'Interested':
-      case 'Qualified':
-        return { bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700' };
-      case 'Follow Up':
-      case 'Follow-up Required':
-      case 'Callback':
-        return { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700' };
-      case 'Converted':
-      case 'Closed':
-        return { bg: 'bg-teal-50', border: 'border-teal-200', text: 'text-teal-700' };
-      case 'Demo Scheduled':
-        return { bg: 'bg-violet-50', border: 'border-violet-200', text: 'text-violet-700' };
-      case 'Payment Pending':
-        return { bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-700' };
-      case 'Wrong Number':
-      case 'Not Interested':
-      case 'Lost':
-      case 'Rejected':
-        return { bg: 'bg-rose-50', border: 'border-rose-200', text: 'text-rose-700' };
-      default:
-        return { bg: 'bg-indigo-50/70', border: 'border-indigo-200', text: 'text-indigo-700' };
-    }
-  };
+  const filteredLeads = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const digits = q.replace(/\D/g, '');
 
-  // Filter leads by search, category, and activeFilter chips
-  const filteredLeads = (data?.leads || []).filter((lead) => {
-    // 1. Local Tag filter
-    if (tag) {
-      return lead.tags && lead.tags.includes(tag);
-    }
+    return (data?.leads || []).filter((lead) => {
+      if (q) {
+        const matched =
+          (lead.name || '').toLowerCase().includes(q) ||
+          (lead.mobile || '').toLowerCase().includes(q) ||
+          (lead.alternate_mobile || '').toLowerCase().includes(q) ||
+          (lead.city || '').toLowerCase().includes(q) ||
+          (lead.lead_id || '').toLowerCase().includes(q) ||
+          (digits.length >= 4 && ((lead.mobile || '').includes(digits) || (lead.alternate_mobile || '').includes(digits)));
+        if (!matched) return false;
+      }
 
-    // 2. Category param
-    const st = lead.status || '';
-    if (category === 'Uncontacted') {
-      if (lead.call_attempts > 0 || ['Interested', 'Contacted', 'Follow Up', 'Converted', 'Closed'].includes(st)) {
-        return false;
+      if (tag) {
+        return lead.tags && lead.tags.includes(tag);
       }
-    } else if (category === 'Connected') {
-      if (lead.call_attempts === 0 || ['Not Connected', 'Call Not Connected', 'Wrong Number', 'Busy'].includes(st)) {
-        return false;
-      }
-    } else if (category === 'Follow-up') {
-      if (!['Follow Up', 'Follow-up Required', 'Callback', 'Callback Scheduled', 'Demo Scheduled'].includes(st)) {
-        return false;
-      }
-    } else if (category === 'Not Connected') {
-      if (!['Not Connected', 'Call Not Connected', 'Busy', 'Wrong Number', 'Switched off', 'No answer'].includes(st)) {
-        return false;
-      }
-    } else if (category === 'Interested') {
-      if (!['Interested', 'Qualified', 'Demo Scheduled', 'Demo/Meeting Scheduled', 'Payment Pending'].includes(st)) {
-        return false;
-      }
-    } else if (category === 'Closed' || category === 'Converted') {
-      if (!['Converted', 'Closed'].includes(st)) {
-        return false;
-      }
-    } else if (category === 'Rejected' || category === 'Lost') {
-      if (!['Rejected', 'Not Interested', 'Lost', 'Invalid Lead', 'Duplicate Lead', 'Duplicate'].includes(st)) {
-        return false;
-      }
-    }
 
-    // 3. Quick Chips Filter
-    if (activeFilter === 'HOT') {
-      const p = (lead.priority || '').toLowerCase();
-      return p.includes('hot') || p.includes('high') || p.includes('vip');
-    }
-    if (activeFilter === 'UNCONTACTED') {
-      return (lead.call_attempts || 0) === 0 || ['New', 'Fresh Lead', 'Assigned'].includes(st);
-    }
-    if (activeFilter === 'INTERESTED') {
-      return ['Interested', 'Qualified', 'Demo/Meeting Scheduled', 'Demo Scheduled', 'Payment Pending'].includes(st);
-    }
-    if (activeFilter === 'CONVERTED') {
-      return ['Converted', 'Closed'].includes(st);
-    }
+      const st = lead.status || '';
+      if (category === 'Uncontacted') {
+        if (lead.call_attempts > 0 || ['Interested', 'Contacted', 'Follow Up', 'Converted', 'Closed'].includes(st)) return false;
+      } else if (category === 'Connected') {
+        if (lead.call_attempts === 0 || ['Not Connected', 'Call Not Connected', 'Wrong Number', 'Busy'].includes(st)) return false;
+      } else if (category === 'Follow-up') {
+        if (!['Follow Up', 'Follow-up Required', 'Callback', 'Callback Scheduled', 'Demo Scheduled'].includes(st)) return false;
+      } else if (category === 'Not Connected') {
+        if (!['Not Connected', 'Call Not Connected', 'Busy', 'Wrong Number', 'Switched off', 'No answer'].includes(st)) return false;
+      } else if (category === 'Interested') {
+        if (!['Interested', 'Qualified', 'Demo Scheduled', 'Demo/Meeting Scheduled', 'Payment Pending'].includes(st)) return false;
+      } else if (category === 'Closed' || category === 'Converted') {
+        if (!['Converted', 'Closed'].includes(st)) return false;
+      } else if (category === 'Rejected' || category === 'Lost') {
+        if (!['Rejected', 'Not Interested', 'Lost', 'Invalid Lead', 'Duplicate Lead', 'Duplicate'].includes(st)) return false;
+      }
 
-    return true;
-  });
+      if (activeFilter === 'HOT') {
+        const p = (lead.priority || '').toLowerCase();
+        return p.includes('hot') || p.includes('high') || p.includes('vip');
+      }
+      if (activeFilter === 'UNCONTACTED') {
+        return (lead.call_attempts || 0) === 0 || ['New', 'Fresh Lead', 'Assigned'].includes(st);
+      }
+      if (activeFilter === 'INTERESTED') {
+        return ['Interested', 'Qualified', 'Demo/Meeting Scheduled', 'Demo Scheduled', 'Payment Pending'].includes(st);
+      }
+      if (activeFilter === 'CONVERTED') {
+        return ['Converted', 'Closed'].includes(st);
+      }
 
-  const handleCall = (mobile) => {
+      return true;
+    });
+  }, [data?.leads, searchQuery, category, tag, activeFilter]);
+
+  const handleCall = useCallback((mobile) => {
     const clean = String(mobile || '').replace(/\D/g, '').slice(-10);
-    if (clean) {
-      Linking.openURL(`tel:${clean}`).catch(() => {});
-    }
-  };
+    if (clean) Linking.openURL(`tel:${clean}`).catch(() => {});
+  }, []);
 
-  const handleWhatsApp = async (lead) => {
+  const handleWhatsApp = useCallback(async (lead) => {
     let clean = String(lead.mobile || '').replace(/\D/g, '');
     if (!clean) return;
     if (clean.length === 10) clean = '91' + clean;
@@ -138,47 +254,41 @@ export default function TelecallerLeadList() {
     const webUrl = `https://wa.me/${clean}?text=${msg}`;
     try {
       const supported = await Linking.canOpenURL(nativeUrl);
-      if (supported) {
-        await Linking.openURL(nativeUrl);
-      } else {
-        await Linking.openURL(webUrl);
-      }
+      await Linking.openURL(supported ? nativeUrl : webUrl);
     } catch {
       Linking.openURL(webUrl).catch(() => {});
     }
-  };
+  }, []);
+
+  const handleOpenLead = useCallback((leadId) => {
+    router.push(`/lead/${leadId}`);
+  }, [router]);
 
   return (
-    <View className="flex-1 bg-[#F5F7FF]">
+    <View style={{ flex: 1 }} className={`flex-1 ${isDark ? 'bg-slate-800' : 'bg-[#F8FAFC]'}`}>
       <OfflineBanner />
 
-      {/* Header */}
-      <View className="bg-indigo-600 pt-14 pb-5 px-4 shadow-sm z-10">
-        <View className="flex-row items-center justify-between">
-          <View className="flex-row items-center flex-1 pr-2">
-            <TouchableOpacity onPress={() => router.back()} className="p-2 mr-2 bg-white/15 rounded-full">
-              <ChevronLeft size={22} color="#ffffff" />
-            </TouchableOpacity>
-            <View>
-              <Text className="text-white text-xl font-bold tracking-tight" numberOfLines={1}>
-                {category ? `${category} Leads` : tag ? `${tag} Leads` : 'All Leads Directory'}
-              </Text>
-              <Text className="text-amber-300 text-xs font-semibold">
-                {filteredLeads.length} prospects matching
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Global Search Bar (Requirement 10: Phone & Name) */}
-        <View className="mt-3.5 flex-row items-center bg-white rounded-xl px-3.5 py-2.5 shadow-sm">
-          <Search size={16} color="#4F46E5" />
+      <ScreenHeader
+        title={category ? `${category} Leads` : tag ? `${tag} Leads` : 'All Leads Directory'}
+        subtitle={`${filteredLeads.length} prospects matching`}
+        showBack={true}
+        onBack={() => {
+          if (router.canGoBack && router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace('/(telecaller)/dashboard');
+          }
+        }}
+        isDark={isDark}
+      >
+        <View className={`mt-3.5 flex-row items-center border rounded-xl px-3.5 py-2.5 ${isDark ? 'bg-slate-800 border-slate-600' : 'bg-slate-50 border-slate-200'}`}>
+          <Search size={16} color={isDark ? '#CBD5E1' : '#64748B'} />
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder="Search by 10-digit mobile number, name, or city..."
             placeholderTextColor="#94A3B8"
-            className="flex-1 ml-2.5 text-xs text-indigo-950 font-medium"
+            className={`flex-1 ml-2.5 text-xs font-medium ${isDark ? 'text-white' : 'text-slate-800'}`}
             keyboardType="default"
           />
           {searchQuery.length > 0 && (
@@ -187,10 +297,10 @@ export default function TelecallerLeadList() {
             </TouchableOpacity>
           )}
         </View>
-      </View>
+      </ScreenHeader>
 
       {/* Filter Chips Bar */}
-      <View className="bg-white px-3 py-2.5 border-b border-indigo-100 shadow-xs">
+      <View className={`px-3 py-2.5 border-b shadow-xs ${isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200'}`}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View className="flex-row gap-2">
             {[
@@ -207,17 +317,21 @@ export default function TelecallerLeadList() {
                   key={chip.key}
                   onPress={() => setActiveFilter(chip.key)}
                   className={`px-3 py-1.5 rounded-full border flex-row items-center ${
-                    isSelected ? 'bg-indigo-600 border-indigo-600' : 'bg-indigo-50/50 border-indigo-200'
+                    isSelected
+                      ? 'bg-rose-400 border-rose-400'
+                      : isDark
+                        ? 'bg-slate-600 border-slate-500'
+                        : 'bg-slate-100 border-slate-200'
                   }`}
                 >
                   {ChipIcon && (
                     <ChipIcon
                       size={12}
-                      color={isSelected ? '#FDE047' : '#4F46E5'}
+                      color={isSelected ? '#FFFFFF' : isDark ? '#E2E8F0' : '#64748B'}
                       style={{ marginRight: 5 }}
                     />
                   )}
-                  <Text className={`text-xs font-semibold ${isSelected ? 'text-white' : 'text-indigo-900'}`}>
+                  <Text className={`text-xs font-semibold ${isSelected ? 'text-white' : isDark ? 'text-slate-200' : 'text-slate-700'}`}>
                     {chip.label}
                   </Text>
                 </TouchableOpacity>
@@ -227,118 +341,50 @@ export default function TelecallerLeadList() {
         </ScrollView>
       </View>
 
-      {/* Leads List */}
-      {isLoading ? (
+      {isLoading && !data ? (
         <View className="py-24 items-center justify-center">
-          <ActivityIndicator size="large" color="#4F46E5" />
-          <Text className="text-xs text-indigo-600 font-medium mt-3">Filtering leads database...</Text>
+          <ActivityIndicator size="large" color="#FB7185" />
+          <Text className={`text-xs font-medium mt-3 ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>Loading leads...</Text>
         </View>
-      ) : error ? (
+      ) : error && !data ? (
         <View className="flex-1 justify-center items-center p-6">
-          <Text className="text-rose-600 font-semibold text-sm mb-2">Error loading leads</Text>
-          <TouchableOpacity onPress={() => refetch()} className="bg-indigo-600 px-6 py-2.5 rounded-xl shadow-xs">
+          <Text className={`font-semibold text-sm mb-2 ${isDark ? 'text-white' : 'text-slate-700'}`}>Error loading leads</Text>
+          <TouchableOpacity onPress={() => refetch()} className="bg-rose-400 active:bg-rose-500 px-6 py-2.5 rounded-xl shadow-xs">
             <Text className="text-white text-xs font-semibold">Retry</Text>
           </TouchableOpacity>
         </View>
       ) : filteredLeads.length === 0 ? (
         <View className="flex-1 justify-center items-center p-6">
-          <Image 
+          <Image
             source={require('../../../assets/images/empty-leads.png')}
             style={{ width: 140, height: 140, marginBottom: 12 }}
-            resizeMode="contain"
+            contentFit="contain"
+            cachePolicy="memory-disk"
           />
-          <Text className="text-indigo-950 font-bold text-base mt-2">No Matching Leads</Text>
-          <Text className="text-slate-500 text-xs mt-1 text-center">Try searching by 10-digit mobile number, name, or select another filter chip.</Text>
+          <Text className={`font-bold text-base mt-2 ${isDark ? 'text-white' : 'text-slate-800'}`}>No Matching Leads</Text>
+          <Text className={`text-xs mt-1 text-center ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
+            Try searching by 10-digit mobile number, name, or select another filter chip.
+          </Text>
         </View>
       ) : (
         <FlatList
+          style={{ flex: 1 }}
           data={filteredLeads}
           keyExtractor={(item) => (item.id || item._id).toString()}
-          contentContainerStyle={{ padding: 14, paddingBottom: 130 }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4F46E5" />}
-          renderItem={({ item }) => {
-            const badge = getStatusBadge(item.status);
-            const leadId = item.id || item._id;
-
-            return (
-              <TouchableOpacity
-                onPress={() => router.push(`/lead/${leadId}`)}
-                activeOpacity={0.8}
-                className="bg-white rounded-2xl p-4 mb-3 border border-indigo-100 shadow-xs"
-              >
-                {/* Top Row: Avatar + Name + Lead Code + Priority Badge */}
-                <View className="flex-row justify-between items-start mb-2.5">
-                  <View className="flex-row items-center flex-1 pr-2">
-                    <Image 
-                      source={require('../../../assets/images/avatar-customer.png')}
-                      style={{ width: 42, height: 42, borderRadius: 21, marginRight: 10, borderWidth: 1.5, borderColor: '#C7D2FE' }}
-                      resizeMode="cover"
-                    />
-                    <View className="flex-1">
-                      <View className="flex-row items-center flex-wrap gap-1.5">
-                        <Text className="text-base font-bold text-indigo-950">{item.name}</Text>
-                        {item.lead_id && (
-                          <View className="bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded">
-                            <Text className="text-[10px] font-mono font-semibold text-indigo-700">{item.lead_id}</Text>
-                          </View>
-                        )}
-                      </View>
-                      <Text className="text-xs text-indigo-600/80 font-medium mt-0.5">
-                        +91 {item.mobile} {item.alternate_mobile ? `(Alt: ${item.alternate_mobile})` : ''}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View className={`px-2.5 py-1 rounded-full border ${badge.bg} ${badge.border}`}>
-                    <Text className={`text-[10px] font-semibold uppercase ${badge.text}`}>
-                      {item.status || 'New'}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Details Row: Location + Product */}
-                <View className="flex-row items-center justify-between mb-3 text-xs pl-0.5">
-                  <View className="flex-row items-center">
-                    <MapPin size={11} color="#4F46E5" />
-                    <Text className="text-xs text-slate-500 font-medium ml-1">
-                      {item.city ? `${item.city}${item.state ? `, ${item.state}` : ''}` : 'Location N/A'}
-                    </Text>
-                  </View>
-                  <Text className="text-xs font-semibold text-indigo-700">
-                    {item.product_interest || item.business_type || 'General'}
-                  </Text>
-                </View>
-
-                {/* 1-Tap Action Row */}
-                <View className="flex-row items-center gap-2 pt-2 border-t border-indigo-50">
-                  <TouchableOpacity
-                    onPress={() => handleCall(item.mobile)}
-                    activeOpacity={0.8}
-                    className="flex-1 bg-indigo-600 active:bg-indigo-700 py-2.5 rounded-xl flex-row items-center justify-center shadow-xs"
-                  >
-                    <Phone size={13} color="#ffffff" fill="#ffffff" />
-                    <Text className="text-white text-xs font-semibold ml-1.5">Direct Call</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => handleWhatsApp(item)}
-                    activeOpacity={0.8}
-                    className="w-11 h-10 rounded-xl bg-[#25D366] active:bg-emerald-600 items-center justify-center shadow-xs"
-                  >
-                    <MessageCircle size={17} color="#ffffff" fill="#ffffff" />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={() => router.push(`/lead/${leadId}`)}
-                    activeOpacity={0.8}
-                    className="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 items-center justify-center"
-                  >
-                    <ChevronRight size={16} color="#475569" />
-                  </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-            );
-          }}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          contentContainerStyle={{ padding: 14, paddingBottom: 120 }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FB7185" />}
+          renderItem={({ item }) => (
+            <TelecallerLeadCard
+              item={item}
+              isDark={isDark}
+              onOpenLead={handleOpenLead}
+              onCall={handleCall}
+              onWhatsApp={handleWhatsApp}
+            />
+          )}
         />
       )}
     </View>

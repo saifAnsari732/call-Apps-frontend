@@ -10,20 +10,25 @@ module.exports = {
   presets: [require("nativewind/preset")],
   theme: {
     extend: {
+      fontSize: {
+        xxs: ['10px', { lineHeight: '14px' }],
+      },
       fontFamily: {
-        sans: ['Inter', 'Plus Jakarta Sans', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
         display: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
+        body: ['Inter', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'ui-monospace', 'Menlo', 'monospace'],
       },
       colors: {
         oil: {
-          light: '#FFFBEB', // amber-50
-          DEFAULT: '#F59E0B', // amber-500
-          dark: '#B45309', // amber-700
-          deep: '#78350F', // amber-900
+          light: '#FFF1F2', // rose-50
+          DEFAULT: '#FB7185', // rose-400 soft light pink
+          dark: '#F43F5E', // rose-500
+          deep: '#475569', // slate-600
         },
         brand: {
-          primary: '#4F46E5',
-          dark: '#1E3A8A',
+          primary: '#FB7185',
+          dark: '#1E293B',
           accent: '#10B981',
         }
       },

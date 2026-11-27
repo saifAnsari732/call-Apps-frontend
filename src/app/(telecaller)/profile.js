@@ -1,145 +1,214 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Switch, Image } from 'react-native';
-import { User, Bell, Settings, LogOut, ChevronDown } from 'lucide-react-native';
+import { View, Text, ScrollView, TouchableOpacity, Switch, Alert, Platform } from 'react-native';
+import { Image } from 'expo-image';
+import { User, Bell, Settings, LogOut, ChevronRight, BarChart2, History } from 'lucide-react-native';
 import { useAuthStore } from '../../store/authStore';
+import { useThemeStore } from '../../store/themeStore';
 import { useRouter } from 'expo-router';
+import ScreenHeader from '../../components/ScreenHeader';
+import OfflineBanner from '../../components/OfflineBanner';
 
 export default function TelecallerProfile() {
   const { user, logout } = useAuthStore();
+  const { theme, setTheme } = useThemeStore();
   const router = useRouter();
+  const isDark = theme === 'dark';
 
   const [callReminders, setCallReminders] = useState(true);
   const [emailAlerts, setEmailAlerts] = useState(false);
-  const [themeMode, setThemeMode] = useState('Light');
+  const [language, setLanguage] = useState('English');
 
   const handleLogout = async () => {
-    await logout();
-    router.replace('/login');
+    if (Platform.OS === 'web') {
+      if (window.confirm('Are you sure you want to log out of KisanConnect?')) {
+        await logout();
+        router.replace('/login');
+      }
+    } else {
+      Alert.alert('Sign Out', 'Are you sure you want to log out of KisanConnect?', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Logout',
+          style: 'destructive',
+          onPress: async () => {
+            await logout();
+            router.replace('/login');
+          }
+        }
+      ]);
+    }
   };
 
   return (
-    <View className="flex-1 bg-[#F5F7FF]">
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        
+    <View style={{ flex: 1 }} className={`flex-1 ${isDark ? 'bg-slate-800' : 'bg-[#F8FAFC]'}`}>
+      <OfflineBanner />
+
+      <ScreenHeader
+        title="My Profile"
+        subtitle="Agent workspace & preferences"
+        badge={user?.shift_status || 'Active'}
+        isDark={isDark}
+      />
+
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
         {/* Profile Header Card */}
-        <View className="bg-white rounded-[24px] p-6 items-center mb-6 border border-indigo-100 shadow-xs">
-          <View className="relative mb-4">
-            <Image 
+        <View className={`rounded-3xl p-6 items-center mb-5 border shadow-xs ${isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200/90'}`}>
+          <View className="relative mb-3.5">
+            <Image
               source={require('../../../assets/images/avatar-telecaller.png')}
-              style={{ width: 96, height: 96, borderRadius: 48, borderWidth: 3.5, borderColor: '#4F46E5' }}
-              resizeMode="cover"
+              style={{ width: 88, height: 88, borderRadius: 44, borderWidth: 3, borderColor: isDark ? '#64748B' : '#FECDD3' }}
+              contentFit="cover"
+              cachePolicy="memory-disk"
             />
-            <View className="absolute bottom-1 right-1 w-5 h-5 bg-[#22C55E] rounded-full border-2 border-white" />
+            <View className="absolute bottom-1 right-1 w-4 h-4 bg-emerald-500 rounded-full border-2 border-white" />
           </View>
-          
-          <Text className="text-xl font-bold text-indigo-950 mb-1">{user?.name || 'Telecaller'}</Text>
-          <Text className="text-xs text-indigo-600 font-semibold mb-3">{user?.team || 'Sales Team'}</Text>
-          
+
+          <Text className={`text-xl font-bold mb-1 ${isDark ? 'text-white' : 'text-slate-800'}`}>{user?.name || 'Telecaller'}</Text>
+          <Text className={`text-xs font-semibold mb-3 ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>{user?.team || 'Sales Team'}</Text>
+
           <View className="flex-row items-center gap-2">
-            <View className="bg-indigo-100 border border-indigo-200 px-3 py-1 rounded-full">
-              <Text className="text-indigo-700 text-xs font-bold uppercase">{user?.role || 'Telecaller'}</Text>
+            <View className={`border px-3 py-1 rounded-full ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}>
+              <Text className={`text-[11px] font-bold uppercase ${isDark ? 'text-white' : 'text-slate-700'}`}>{user?.role || 'Telecaller'}</Text>
             </View>
-            <View className="bg-[#DCFCE7] px-3 py-1 rounded-full">
-              <Text className="text-[#15803D] text-xs font-bold">{user?.shift_status || 'Active'}</Text>
+            <View className={`border px-3 py-1 rounded-full ${isDark ? 'bg-slate-600 border-slate-500' : 'bg-slate-100 border-slate-200'}`}>
+              <Text className={`text-[11px] font-bold ${isDark ? 'text-white' : 'text-slate-700'}`}>{user?.shift_status || 'Clocked In'}</Text>
             </View>
           </View>
         </View>
 
+        {/* Quick Shortcuts */}
+        <View className="flex-row gap-2.5 mb-5">
+          <TouchableOpacity
+            onPress={() => router.push('/(telecaller)/reports')}
+            className={`flex-1 p-4 rounded-2xl border shadow-xs flex-row items-center justify-between ${isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200/90'}`}
+          >
+            <View className="flex-row items-center">
+              <BarChart2 size={17} color="#FB7185" />
+              <Text className={`text-xs font-bold ml-2 ${isDark ? 'text-white' : 'text-slate-800'}`}>My Reports</Text>
+            </View>
+            <ChevronRight size={15} color="#94A3B8" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => router.push('/(telecaller)/calls')}
+            className={`flex-1 p-4 rounded-2xl border shadow-xs flex-row items-center justify-between ${isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200/90'}`}
+          >
+            <View className="flex-row items-center">
+              <History size={17} color="#FB7185" />
+              <Text className={`text-xs font-bold ml-2 ${isDark ? 'text-white' : 'text-slate-800'}`}>Call Logs</Text>
+            </View>
+            <ChevronRight size={15} color="#94A3B8" />
+          </TouchableOpacity>
+        </View>
+
         {/* Personal Details */}
-        <View className="bg-white rounded-[24px] p-6 mb-6 border border-indigo-100 shadow-xs">
-          <View className="flex-row items-center mb-6">
-            <User size={20} color="#4F46E5" />
-            <Text className="text-lg font-bold text-indigo-950 ml-3">Personal Details</Text>
+        <View className={`rounded-3xl p-5 mb-5 border shadow-xs ${isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200/90'}`}>
+          <View className="flex-row items-center mb-4">
+            <User size={18} color={isDark ? '#CBD5E1' : '#64748B'} />
+            <Text className={`text-base font-bold ml-2.5 ${isDark ? 'text-white' : 'text-slate-800'}`}>Personal Details</Text>
           </View>
 
-          <View className="space-y-4">
-            <View className="flex-row justify-between items-center border-b border-indigo-50 pb-4 mb-4">
-              <Text className="text-sm text-slate-500">Mobile</Text>
-              <Text className="text-sm font-bold text-indigo-950">{user?.mobile || '+91 98765 43210'}</Text>
+          <View>
+            <View className={`flex-row justify-between items-center border-b pb-3.5 mb-3.5 ${isDark ? 'border-slate-600' : 'border-slate-100'}`}>
+              <Text className={`text-xs ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>Mobile</Text>
+              <Text className={`text-xs font-bold ${isDark ? 'text-white' : 'text-slate-800'}`}>{user?.mobile || 'N/A'}</Text>
             </View>
-            
-            <View className="flex-row justify-between items-center border-b border-indigo-50 pb-4 mb-4">
-              <Text className="text-sm text-slate-500">Email</Text>
-              <Text className="text-sm font-bold text-indigo-950">rupa.saini@kisanconnect.com</Text>
+
+            <View className={`flex-row justify-between items-center border-b pb-3.5 mb-3.5 ${isDark ? 'border-slate-600' : 'border-slate-100'}`}>
+              <Text className={`text-xs ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>Email</Text>
+              <Text className={`text-xs font-bold ${isDark ? 'text-white' : 'text-slate-800'}`}>{user?.email || 'Not linked'}</Text>
             </View>
-            
+
             <View className="flex-row justify-between items-center">
-              <Text className="text-sm text-slate-500">Employee ID</Text>
-              <Text className="text-sm font-bold text-indigo-950">OF-TC-2024-089</Text>
+              <Text className={`text-xs ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>Employee ID</Text>
+              <Text className={`text-xs font-bold ${isDark ? 'text-white' : 'text-slate-800'}`}>{user?.employee_id || 'N/A'}</Text>
             </View>
           </View>
         </View>
 
         {/* Notifications */}
-        <View className="bg-white rounded-[24px] p-6 mb-6 border border-indigo-100 shadow-xs">
-          <View className="flex-row items-center mb-6">
-            <Bell size={20} color="#4F46E5" />
-            <Text className="text-lg font-bold text-indigo-950 ml-3">Notifications</Text>
+        <View className={`rounded-3xl p-5 mb-5 border shadow-xs ${isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200/90'}`}>
+          <View className="flex-row items-center mb-4">
+            <Bell size={18} color={isDark ? '#CBD5E1' : '#64748B'} />
+            <Text className={`text-base font-bold ml-2.5 ${isDark ? 'text-white' : 'text-slate-800'}`}>Notifications</Text>
           </View>
 
-          <View className="flex-row justify-between items-center mb-6">
-            <Text className="text-sm text-indigo-900">Call Reminders</Text>
+          <View className="flex-row justify-between items-center mb-4">
+            <Text className={`text-xs font-medium ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Call &amp; Voice Reminders</Text>
             <Switch
               value={callReminders}
               onValueChange={setCallReminders}
-              trackColor={{ false: '#E2E8F0', true: '#4F46E5' }}
+              trackColor={{ false: '#CBD5E1', true: '#FB7185' }}
               thumbColor="#FFFFFF"
             />
           </View>
-          
+
           <View className="flex-row justify-between items-center">
-            <Text className="text-sm text-indigo-900">Email Alerts</Text>
+            <Text className={`text-xs font-medium ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Email Alerts</Text>
             <Switch
               value={emailAlerts}
               onValueChange={setEmailAlerts}
-              trackColor={{ false: '#E2E8F0', true: '#4F46E5' }}
+              trackColor={{ false: '#CBD5E1', true: '#FB7185' }}
               thumbColor="#FFFFFF"
             />
           </View>
         </View>
 
         {/* App Settings */}
-        <View className="bg-white rounded-[24px] p-6 mb-8 border border-indigo-100 shadow-xs">
-          <View className="flex-row items-center mb-6">
-            <Settings size={20} color="#4F46E5" />
-            <Text className="text-lg font-bold text-indigo-950 ml-3">App Settings</Text>
+        <View className={`rounded-3xl p-5 mb-6 border shadow-xs ${isDark ? 'bg-slate-700 border-slate-600' : 'bg-white border-slate-200/90'}`}>
+          <View className="flex-row items-center mb-4">
+            <Settings size={18} color={isDark ? '#CBD5E1' : '#64748B'} />
+            <Text className={`text-base font-bold ml-2.5 ${isDark ? 'text-white' : 'text-slate-800'}`}>App Settings</Text>
           </View>
 
-          <View className="flex-row justify-between items-center mb-6">
-            <Text className="text-sm text-indigo-900">Theme</Text>
-            <View className="flex-row bg-indigo-50 rounded-xl p-1">
-              {['Light', 'Dark'].map((mode) => (
+          <View className="flex-row justify-between items-center mb-4">
+            <Text className={`text-xs font-medium ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Theme</Text>
+            <View className={`flex-row rounded-xl p-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}>
+              {[
+                { key: 'light', label: 'Light' },
+                { key: 'dark', label: 'Dark' }
+              ].map((mode) => {
+                const active = theme === mode.key;
+                return (
+                  <TouchableOpacity
+                    key={mode.key}
+                    onPress={() => setTheme(mode.key)}
+                    className={`px-4 py-1.5 rounded-lg ${active ? 'bg-rose-400 shadow-xs' : ''}`}
+                  >
+                    <Text className={`text-xs font-bold ${active ? 'text-white' : isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                      {mode.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View className="flex-row justify-between items-center">
+            <Text className={`text-xs font-medium ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Voice Prompt Language</Text>
+            <View className={`flex-row rounded-xl p-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}>
+              {['English', 'Hindi'].map((lang) => (
                 <TouchableOpacity
-                  key={mode}
-                  onPress={() => setThemeMode(mode)}
-                  className={`px-4 py-1.5 rounded-lg ${themeMode === mode ? 'bg-white shadow-xs' : ''}`}
+                  key={lang}
+                  onPress={() => setLanguage(lang)}
+                  className={`px-3 py-1.5 rounded-lg ${language === lang ? 'bg-rose-400 shadow-xs' : ''}`}
                 >
-                  <Text className={`text-xs font-bold ${themeMode === mode ? 'text-indigo-700' : 'text-slate-500'}`}>
-                    {mode}
+                  <Text className={`text-xs font-bold ${language === lang ? 'text-white' : isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                    {lang}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
           </View>
-          
-          <View className="flex-row justify-between items-center">
-            <Text className="text-sm text-indigo-900">Language</Text>
-            <TouchableOpacity className="flex-row items-center">
-              <Text className="text-sm font-bold text-indigo-700 mr-2">English</Text>
-              <ChevronDown size={16} color="#4F46E5" />
-            </TouchableOpacity>
-          </View>
         </View>
 
         {/* Logout Button */}
-        <TouchableOpacity 
+        <TouchableOpacity
           onPress={handleLogout}
-          className="border-2 border-red-500 bg-red-50/40 rounded-2xl py-4 flex-row justify-center items-center"
+          className="bg-rose-400 active:bg-rose-500 rounded-2xl py-4 flex-row justify-center items-center shadow-sm shadow-rose-200/60"
         >
-          <LogOut size={18} color="#DC2626" />
-          <Text className="text-red-600 font-bold ml-2 text-base">Logout</Text>
+          <LogOut size={17} color="#FFFFFF" />
+          <Text className="text-white font-bold ml-2 text-sm">Sign Out Account</Text>
         </TouchableOpacity>
-
       </ScrollView>
     </View>
   );

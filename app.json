@@ -12,14 +12,14 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0F172A",
+        "backgroundColor": "#F8FAFC",
         "foregroundImage": "./assets/images/icon.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.easylearn.kisanconnect"
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/icon.png"
     },
     "plugins": [
@@ -27,7 +27,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0F172A",
+          "backgroundColor": "#F8FAFC",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200
         }
@@ -49,7 +49,9 @@
       "policy": "appVersion"
     },
     "extra": {
-      "router": {},
+      "router": {
+        "asyncRoutes": false
+      },
       "eas": {
         "projectId": "a59ae5de-5e4a-467f-8319-84c244806aa7"
       }
