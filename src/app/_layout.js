@@ -9,6 +9,8 @@ import { useThemeStore } from '../store/themeStore';
 import { StatusBar } from 'expo-status-bar';
 import VoiceReminderService from '../components/VoiceReminderService';
 import api from '../services/api';
+import * as Notifications from 'expo-notifications';
+import { registerDeviceForPushNotifications } from '../services/pushNotifications';
 
 LogBox.ignoreLogs([
   '[expo-av]',
@@ -115,6 +117,54 @@ function RootLayoutNav() {
       });
     }
   }, [isAuthenticated, user?.role]);
+
+  // Register Remote Push Token (wakes screen even when phone locked) & listen for deep-links
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+
+    registerDeviceForPushNotifications().catch(() => {});
+
+    const navigateFromNotificationData = (data) => {
+      if (!data) return;
+      queryClient.invalidateQueries({ queryKey: ['telecallerLeadsBase'] });
+      queryClient.invalidateQueries({ queryKey: ['telecallerDashboardStats'] });
+      if (data.leadId) {
+        router.push(`/lead/${data.leadId}`);
+      } else if (data.screen) {
+        router.push(data.screen);
+      }
+    };
+
+    let receivedSub;
+    let responseSub;
+    try {
+      if (Platform.OS !== 'web') {
+        receivedSub = Notifications.addNotificationReceivedListener(() => {
+          queryClient.invalidateQueries({ queryKey: ['telecallerLeadsBase'] });
+          queryClient.invalidateQueries({ queryKey: ['telecallerDashboardStats'] });
+        });
+
+        responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+          const data = response?.notification?.request?.content?.data;
+          navigateFromNotificationData(data);
+        });
+
+        Notifications.getLastNotificationResponseAsync().then((response) => {
+          if (response) {
+            const data = response?.notification?.request?.content?.data;
+            navigateFromNotificationData(data);
+          }
+        }).catch(() => {});
+      }
+    } catch {}
+
+    return () => {
+      try {
+        receivedSub?.remove?.();
+        responseSub?.remove?.();
+      } catch {}
+    };
+  }, [isAuthenticated, user?.id, user?._id]);
 
   // Handle routing based on authentication and role
   useEffect(() => {

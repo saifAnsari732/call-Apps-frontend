@@ -86,6 +86,10 @@ export const useAuthStore = create((set, get) => ({
 
   logout: async () => {
     try {
+      try {
+        const { unregisterDevicePushToken } = require('../services/pushNotifications');
+        await unregisterDevicePushToken();
+      } catch {}
       set({ token: null, user: null, isAuthenticated: false });
       await AsyncStorage.multiRemove(['token', 'user']);
     } catch (error) {

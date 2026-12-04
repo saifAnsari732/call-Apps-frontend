@@ -7,6 +7,7 @@ import { useThemeStore } from '../../store/themeStore';
 import { useRouter } from 'expo-router';
 import ScreenHeader from '../../components/ScreenHeader';
 import OfflineBanner from '../../components/OfflineBanner';
+import { registerDeviceForPushNotifications, triggerPushVerificationTest } from '../../services/pushNotifications';
 
 export default function TelecallerProfile() {
   const { user, logout } = useAuthStore();
@@ -17,6 +18,25 @@ export default function TelecallerProfile() {
   const [callReminders, setCallReminders] = useState(true);
   const [emailAlerts, setEmailAlerts] = useState(false);
   const [language, setLanguage] = useState('English');
+  const [pushBusy, setPushBusy] = useState(false);
+
+  const handleTestPushNotification = async () => {
+    setPushBusy(true);
+    try {
+      await registerDeviceForPushNotifications();
+      const res = await triggerPushVerificationTest();
+      const msg = res?.mode === 'REMOTE_FCM_PUSH'
+        ? 'High-Priority Remote Push sent! Your phone will chime even with screen OFF.'
+        : 'Notification Channel ("lead-alerts-max") verified locally.';
+      if (Platform.OS === 'web') window.alert(msg);
+      else Alert.alert('Push Alert Verified', msg);
+    } catch (e) {
+      if (Platform.OS === 'web') window.alert('Push error: ' + e.message);
+      else Alert.alert('Push Error', e.message);
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const handleLogout = async () => {
     if (Platform.OS === 'web') {
@@ -142,7 +162,7 @@ export default function TelecallerProfile() {
             />
           </View>
 
-          <View className="flex-row justify-between items-center">
+          <View className="flex-row justify-between items-center mb-4">
             <Text className={`text-xs font-medium ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>Email Alerts</Text>
             <Switch
               value={emailAlerts}
@@ -151,6 +171,26 @@ export default function TelecallerProfile() {
               thumbColor="#FFFFFF"
             />
           </View>
+
+          <TouchableOpacity
+            onPress={handleTestPushNotification}
+            disabled={pushBusy}
+            className={`mt-1 p-3.5 rounded-2xl border flex-row items-center justify-between ${isDark ? 'bg-slate-800 border-slate-600' : 'bg-blue-50/70 border-blue-200'}`}
+          >
+            <View className="flex-1 pr-3">
+              <Text className={`text-xs font-bold ${isDark ? 'text-blue-300' : 'text-blue-900'}`}>
+                Test Real-Time Screen-OFF Push Alert
+              </Text>
+              <Text className={`text-[11px] mt-0.5 ${isDark ? 'text-slate-400' : 'text-blue-700'}`}>
+                Verify lockscreen &amp; Doze wake-up sound channel
+              </Text>
+            </View>
+            <View className="px-3 py-1.5 rounded-xl bg-blue-600">
+              <Text className="text-white text-[11px] font-bold">
+                {pushBusy ? 'Testing...' : 'Test Push'}
+              </Text>
+            </View>
+          </TouchableOpacity>
         </View>
 
         {/* App Settings */}
